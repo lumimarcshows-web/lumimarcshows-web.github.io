@@ -238,6 +238,10 @@
       var sc = document.createElement("script"); sc.src = "/otto.js?v=20261127e"; sc.onload = va; document.head.appendChild(sc);
     };
     c.appendChild(otto);
+    // 🎤 Karaoke (control + pantalla; la página del QR es lumimarcshows.com/karaoke)
+    var kar = el("a", "btn oro lm-ancho", "🎛️ " + T("karaoke", "Control Karaoke"));
+    kar.href = "/karaoke/control.html"; kar.target = "_blank"; kar.rel = "noopener"; c.appendChild(kar);
+    c.appendChild(el("div", "lm-sub", "🎤 " + T("karaoke_info", "La gente se apunta en lumimarcshows.com/karaoke (QR). Desde el control abres la 📺 Pantalla Karaoke.")));
     c.appendChild(el("div", "lm-sub", T("info_marc", "Tu versión con 📤 Publicar y 🌐 Editar web está en tu OneDrive privado. La música llega sola con OneDrive.")));
     // descargas de la versión de Marc (cifradas en la web; la clave solo la puede leer el administrador en Firestore)
     var cd = el("div", "lm-marc-desc");

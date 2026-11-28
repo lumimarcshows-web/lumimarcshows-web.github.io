@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>🎤 Karaoke Lumimarc</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#060b16">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/karaoke/karaoke.css?v=20261128a">
+</head>
+<body>
+<div class="idioma"><button data-l="ca">CA</button><button data-l="es">ES</button></div>
+<div class="wrap">
+  <div class="mut">Lumimarc Shows</div>
+  <h1>🎤 <span class="n">Karaoke</span> Lumimarc</h1>
+
+  <!-- 1. nombre + estoy listo -->
+  <section id="pasoNombre" class="caja">
+    <h2 data-t="nom_t">Com et dius?</h2>
+    <input id="nombre" class="in" maxlength="24" autocomplete="nickname" data-ph="nom_ph" placeholder="El teu nom">
+    <p class="mut" data-t="nom_priv">Només el teu nom. No guardem res més i la llista s'esborra en acabar la festa.</p>
+    <button id="listo" class="btn neon gran" data-t="listo">🔔 Estic llest!</button>
+    <p class="mut" data-t="listo_info">Aquest botó deixa que el mòbil et pugui avisar amb so i veu quan et toqui.</p>
+  </section>
+
+  <div id="cerrado" class="aviso" hidden data-t="tancat">😴 El karaoke està tancat ara mateix. Quan s'obri, torna a provar-ho.</div>
+
+  <!-- 2. buscar canción -->
+  <section id="pasoBuscar" class="caja" hidden>
+    <h2 data-t="busca_t">🔎 Tria la teva cançó</h2>
+    <form id="formBusca" class="fila">
+      <input id="q" class="in" maxlength="60" enterkeyhint="search" data-ph="busca_ph" placeholder="Cançó o artista">
+      <button class="btn" data-t="busca_b">Cercar</button>
+    </form>
+    <div id="buscaMsg" class="mut"></div>
+    <div id="resultados"></div>
+    <button id="aceptar" class="btn verde gran" disabled data-t="acceptar">✅ ACCEPTAR</button>
+  </section>
+
+  <!-- 3. en la lista -->
+  <section id="pasoLista" hidden>
+    <div id="felicidades" class="caja" style="text-align:center">
+      <div class="grande">🎉</div>
+      <h2 data-t="felic">Felicitats, ja ets a la llista!</h2>
+      <div id="miCancion" class="mut"></div>
+    </div>
+    <div id="tocaCaja" class="caja toca" hidden style="text-align:center;border-color:var(--neon)">
+      <div class="grande">🎤</div>
+      <h2 id="tocaTxt"></h2>
+      <button id="cantar" class="btn neon gran" data-t="cantar">🎤 COMENÇAR A CANTAR</button>
+      <p class="mut" data-t="cantar_info">El micròfon del mòbil sonarà pels altaveus. Quan el mòbil ho pregunti, toca «Permetre».</p>
+    </div>
+    <div id="cantandoCaja" class="caja" hidden style="text-align:center">
+      <h2 id="cantEstado"></h2>
+      <div class="medidor"><i id="nivel"></i></div>
+      <p class="mut" data-t="cant_info">Canta a prop del mòbil (a un pam de la boca). Si xiula, allunya't dels altaveus.</p>
+      <div class="fila" style="justify-content:center">
+        <button id="silencio" class="btn vidrio" data-t="silenci">🔇 Silenciar</button>
+        <button id="acabe" class="btn oro" data-t="acabat">✅ He acabat</button>
+      </div>
+    </div>
+    <div class="caja">
+      <h2 data-t="cua_t">📋 La llista</h2>
+      <div id="delante" class="mut" style="font-size:17px;margin-bottom:8px"></div>
+      <ul id="cola" class="cola"></ul>
+    </div>
+    <div class="aviso" data-t="obert">📱 Deixa aquesta pàgina oberta (i la pantalla encesa) perquè et pugui avisar.</div>
+    <div class="mut" id="iphoneNota" hidden data-t="iphone">🍎 A l'iPhone el mòbil no pot vibrar: t'avisarem amb so i veu. Puja el volum i treu el mode silenci.</div>
+    <p><button id="otra" class="btn vidrio pq" data-t="altra">➕ Apuntar una altra persona</button></p>
+  </section>
+
+  <p class="mut" style="margin-top:30px" data-t="peu">Cançons i portades: resultats de Spotify. Lletres: LRCLIB. Ningú grava el micròfon.</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/karaoke/comun.js?v=20261128a"></script>
+<script>
+(function () {
+  "use strict";
+  var K = window.LK, $ = K.$;
+  // ---------- textos CA / ES ----------
+  var TX = {
+    es: { nom_t: "¿Cómo te llamas?", nom_ph: "Tu nombre", nom_priv: "Solo tu nombre. No guardamos nada más y la lista se borra al acabar la fiesta.",
+      listo: "🔔 ¡Estoy listo!", listo_info: "Este botón deja que el móvil te avise con sonido y voz cuando te toque.",
+      tancat: "😴 El karaoke está cerrado ahora mismo. Cuando se abra, vuelve a probar.",
+      busca_t: "🔎 Elige tu canción", busca_ph: "Canción o artista", busca_b: "Buscar", acceptar: "✅ ACEPTAR",
+      felic: "¡Felicidades, estás en la lista!", cantar: "🎤 COMENZAR A CANTAR",
+      cantar_info: "El micrófono del móvil sonará por los altavoces. Cuando el móvil lo pregunte, toca «Permitir».",
+      cant_info: "Canta cerca del móvil (a un palmo de la boca). Si pita, aléjate de los altavoces.",
+      silenci: "🔇 Silenciar", acabat: "✅ He acabado", cua_t: "📋 La lista",
+      obert: "📱 Deja esta página abierta (y la pantalla encendida) para que te pueda avisar.",
+      iphone: "🍎 En iPhone el móvil no puede vibrar: te avisaremos con sonido y voz. Sube el volumen y quita el modo silencio.",
+      altra: "➕ Apuntar a otra persona", peu: "Canciones y portadas: resultados de Spotify. Letras: LRCLIB. Nadie graba el micrófono.",
+      pon_nom: "✏️ Escribe tu nombre primero.", buscando: "🔎 Buscando…", no_resp: "⚠️ El ordenador del karaoke no contesta. ¿Está abierto el Control Karaoke? Prueba otra vez.",
+      nada: "No he encontrado nada. Prueba con otras palabras.", elige: "Toca una canción y pulsa ACEPTAR.",
+      delante0: "🎤 ¡Eres el siguiente!", delante: "Delante de ti: {n} {p}", persona: "persona", personas: "personas",
+      toca: "¡{n}, te toca cantar!", toca_voz: "¡{n}, te toca cantar!", conectando: "⏳ Conectando el micrófono…",
+      esperando: "⏳ Esperando al ordenador…", directo: "🔴 ¡Estás cantando en directo!", silenciado: "🔇 Micro silenciado",
+      fallo_mic: "⚠️ No puedo usar el micrófono. iPhone: toca «aA» → Ajustes del sitio web → Micrófono → Permitir (o Ajustes → Safari → Micrófono). Android: toca el candado 🔒 → Permisos → Micrófono.",
+      fallo_con: "⚠️ No se ha podido conectar. Conéctate a la misma WiFi que el ordenador y pulsa otra vez.",
+      fuera: "Ya no estás en la lista (te han quitado o ya has cantado). Puedes apuntarte otra vez.", gracias: "👏 ¡Muy bien! Gracias por cantar.",
+      canta_ahora: "🎤 Cantando ahora", spotify: "Abrir en Spotify", error: "⚠️ Algo ha fallado. Prueba otra vez." },
+    ca: { nom_t: "Com et dius?", nom_ph: "El teu nom", nom_priv: "Només el teu nom. No guardem res més i la llista s'esborra en acabar la festa.",
+      listo: "🔔 Estic llest!", listo_info: "Aquest botó deixa que el mòbil et pugui avisar amb so i veu quan et toqui.",
+      tancat: "😴 El karaoke està tancat ara mateix. Quan s'obri, torna a provar-ho.",
+      busca_t: "🔎 Tria la teva cançó", busca_ph: "Cançó o artista", busca_b: "Cercar", acceptar: "✅ ACCEPTAR",
+      felic: "Felicitats, ja ets a la llista!", cantar: "🎤 COMENÇAR A CANTAR",
+      cantar_info: "El micròfon del mòbil sonarà pels altaveus. Quan el mòbil ho pregunti, toca «Permetre».",
+      cant_info: "Canta a prop del mòbil (a un pam de la boca). Si xiula, allunya't dels altaveus.",
+      silenci: "🔇 Silenciar", acabat: "✅ He acabat", cua_t: "📋 La llista",
+      obert: "📱 Deixa aquesta pàgina oberta (i la pantalla encesa) perquè et pugui avisar.",
+      iphone: "🍎 A l'iPhone el mòbil no pot vibrar: t'avisarem amb so i veu. Puja el volum i treu el mode silenci.",
+      altra: "➕ Apuntar una altra persona", peu: "Cançons i portades: resultats de Spotify. Lletres: LRCLIB. Ningú grava el micròfon.",
+      pon_nom: "✏️ Escriu el teu nom primer.", buscando: "🔎 Cercant…", no_resp: "⚠️ L'ordinador del karaoke no respon. Està obert el Control Karaoke? Torna-ho a provar.",
+      nada: "No he trobat res. Prova amb altres paraules.", elige: "Toca una cançó i prem ACCEPTAR.",
+      delante0: "🎤 Ets el següent!", delante: "Davant teu: {n} {p}", persona: "persona", personas: "persones",
+      toca: "{n}, et toca cantar!", toca_voz: "{n}, et toca cantar!", conectando: "⏳ Connectant el micròfon…",
+      esperando: "⏳ Esperant l'ordinador…", directo: "🔴 Estàs cantant en directe!", silenciado: "🔇 Micro silenciat",
+      fallo_mic: "⚠️ No puc fer servir el micròfon. iPhone: toca «aA» → Configuració del lloc web → Micròfon → Permetre (o Configuració → Safari → Micròfon). Android: toca el cadenat 🔒 → Permisos → Micròfon.",
+      fallo_con: "⚠️ No s'ha pogut connectar. Connecta't a la mateixa WiFi que l'ordinador i torna a prémer.",
+      fuera: "Ja no ets a la llista (t'han tret o ja has cantat). Et pots tornar a apuntar.", gracias: "👏 Molt bé! Gràcies per cantar.",
+      canta_ahora: "🎤 Cantant ara", spotify: "Obrir a Spotify", error: "⚠️ Alguna cosa ha fallat. Torna-ho a provar." }
+  };
+  var L = "ca";
+  try { L = localStorage.lkIdioma || ((navigator.language || "").indexOf("es") === 0 ? "es" : "ca") } catch (e) {}
+  function T(k, v) { var s = (TX[L] || TX.ca)[k] || TX.ca[k] || k; if (v) Object.keys(v).forEach(function (x) { s = s.replace("{" + x + "}", v[x]) }); return s }
+  function pintaTextos() {
+    document.documentElement.lang = L;
+    document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = T(e.getAttribute("data-t")) });
+    document.querySelectorAll("[data-ph]").forEach(function (e) { e.placeholder = T(e.getAttribute("data-ph")) });
+    document.querySelectorAll(".idioma button").forEach(function (b) { b.classList.toggle("on", b.dataset.l === L) });
+  }
+  document.querySelectorAll(".idioma button").forEach(function (b) {
+    b.onclick = function () { L = b.dataset.l; try { localStorage.lkIdioma = L } catch (e) {} pintaTextos(); pintaCola() };
+  });
+  pintaTextos();
+
+  var esIphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (esIphone || !navigator.vibrate) $("iphoneNota").hidden = false;
+
+  // ---------- memoria del móvil (para no perderse si recarga la página) ----------
+  var yo = { nombre: "", id: "" };
+  try { var g = JSON.parse(localStorage.lkYo || "{}"); if (g.t && Date.now() - g.t < 12 * 3600e3) yo = g } catch (e) {}
+  function guarda() { try { yo.t = Date.now(); localStorage.lkYo = JSON.stringify(yo) } catch (e) {} }
+  if (yo.nombre) $("nombre").value = yo.nombre;
+
+  // ---------- ¿está abierto el karaoke? ----------
+  var abierto = true;
+  K.ESTADO.onSnapshot(function (s) {
+    var d = s.data() || {}; abierto = d.abierto === true;
+    $("cerrado").hidden = abierto;
+  }, function () {});
+
+  // ---------- sonido, voz y vibración ----------
+  var ac = null, despierto = null;
+  function desbloquea() {
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); var o = ac.createOscillator(), gn = ac.createGain(); gn.gain.value = 0.0001; o.connect(gn).connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.05) } catch (e) {}
+    try { var u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u) } catch (e) {}
+    pantallaEncendida();
+  }
+  function pantallaEncendida() {
+    try { if (navigator.wakeLock && !despierto) navigator.wakeLock.request("screen").then(function (w) { despierto = w; w.addEventListener("release", function () { despierto = null }) }).catch(function () {}) } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") pantallaEncendida() });
+  function pips() {
+    if (!ac) return;
+    try {
+      ac.resume();
+      [0, 0.28, 0.56].forEach(function (t) {
+        var o = ac.createOscillator(), gn = ac.createGain(); o.type = "square"; o.frequency.value = 1320;
+        gn.gain.setValueAtTime(0.0001, ac.currentTime + t); gn.gain.exponentialRampToValueAtTime(0.35, ac.currentTime + t + 0.02);
+        gn.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.18);
+        o.connect(gn).connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.2);
+      });
+    } catch (e) {}
+  }
+  function habla(txt) {
+    try {
+      speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(txt), voces = speechSynthesis.getVoices(), pref = L === "ca" ? ["ca", "es"] : ["es", "ca"];
+      for (var i = 0; i < pref.length; i++) { var v = voces.filter(function (x) { return (x.lang || "").toLowerCase().indexOf(pref[i]) === 0 })[0]; if (v) { u.voice = v; u.lang = v.lang; break } }
+      if (!u.lang) u.lang = L === "ca" ? "ca-ES" : "es-ES";
+      u.rate = 1; u.volume = 1; speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+  var alarmaT = null;
+  function alarma() {
+    pips();
+    setTimeout(function () { habla(T("toca_voz", { n: yo.nombre })) }, 900);
+    try { if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 600]) } catch (e) {}
+  }
+
+  // ---------- 1. nombre ----------
+  $("listo").onclick = function () {
+    var n = $("nombre").value.replace(/\s+/g, " ").trim().slice(0, 24);
+    if (!n) { $("nombre").focus(); $("nombre").placeholder = T("pon_nom"); return }
+    yo.nombre = n; guarda(); desbloquea();
+    if (yo.id) return mostrarLista();
+    $("pasoNombre").hidden = true; $("pasoBuscar").hidden = false; $("q").focus();
+  };
+
+  // ---------- 2. buscar (el ordenador de Marc busca en Spotify y nos contesta) ----------
+  var elegida = null, escuchaBusca = null;
+  $("formBusca").onsubmit = function (e) {
+    e.preventDefault();
+    var q = $("q").value.trim().slice(0, 60); if (!q) return;
+    if (escuchaBusca) escuchaBusca();
+    elegida = null; $("aceptar").disabled = true; $("resultados").innerHTML = ""; $("buscaMsg").textContent = T("buscando");
+    var ref = K.BUSCA.doc(), fin = false;
+    var reloj = setTimeout(function () { if (!fin) { fin = true; if (escuchaBusca) escuchaBusca(); $("buscaMsg").textContent = T("no_resp") } }, 9000);
+    ref.set({ q: q, creado: firebase.firestore.FieldValue.serverTimestamp() }).then(function () {
+      escuchaBusca = ref.onSnapshot(function (s) {
+        var d = s.data(); if (!d || !d.resultados || fin) return;
+        fin = true; clearTimeout(reloj); escuchaBusca();
+        if (d.error) { $("buscaMsg").textContent = T("no_resp"); return }
+        pintaResultados(d.resultados);
+      }, function () {});
+    }).catch(function () { fin = true; clearTimeout(reloj); $("buscaMsg").textContent = abierto ? T("error") : T("tancat") });
+  };
+  function pintaResultados(lista) {
+    var r = $("resultados"); r.innerHTML = "";
+    if (!lista.length) { $("buscaMsg").textContent = T("nada"); return }
+    $("buscaMsg").textContent = T("elige");
+    lista.forEach(function (c) {
+      var d = K.el("div", "res"), im = K.el("img"); im.src = c.portada || ""; im.alt = ""; im.loading = "lazy";
+      var tx = K.el("div"); tx.appendChild(K.el("div", "t", c.titulo)); tx.appendChild(K.el("div", "a", c.artista));
+      var sp = K.el("a", "sp", "▶ Spotify"); sp.href = "https://open.spotify.com/track/" + c.id; sp.target = "_blank"; sp.rel = "noopener"; sp.title = T("spotify");
+      sp.onclick = function (e) { e.stopPropagation() };
+      d.appendChild(im); d.appendChild(tx); d.appendChild(sp);
+      d.onclick = function () { elegida = c; r.querySelectorAll(".res").forEach(function (x) { x.classList.remove("sel") }); d.classList.add("sel"); $("aceptar").disabled = false };
+      r.appendChild(d);
+    });
+  }
+  $("aceptar").onclick = function () {
+    if (!elegida) return;
+    $("aceptar").disabled = true;
+    var ref = K.COLA.doc();
+    ref.set({ nombre: yo.nombre, cancion: { id: elegida.id, titulo: elegida.titulo, artista: elegida.artista, portada: elegida.portada || "", dur: elegida.dur || 0 },
+      orden: Date.now(), estado: "espera", creado: firebase.firestore.FieldValue.serverTimestamp() })
+      .then(function () { yo.id = ref.id; guarda(); mostrarLista() })
+      .catch(function () { $("aceptar").disabled = false; $("buscaMsg").textContent = abierto ? T("error") : T("tancat") });
+  };
+
+  // ---------- 3. la lista en directo ----------
+  var cola = [], escuchaCola = null, miEstado = "";
+  function mostrarLista() {
+    $("pasoNombre").hidden = true; $("pasoBuscar").hidden = true; $("pasoLista").hidden = false;
+    if (escuchaCola) return;
+    escuchaCola = K.COLA.onSnapshot(function (s) { cola = K.ordenar(s.docs); pintaCola(); revisaMiTurno() }, function () {});
+  }
+  function pintaCola() {
+    var ul = $("cola"); if (!ul) return; ul.innerHTML = "";
+    var mio = null, delante = 0;
+    cola.forEach(function (x, i) {
+      var li = K.el("li", (x.id === yo.id ? "yo " : "") + (x.estado === "cantando" || x.estado === "toca" ? "canta" : ""));
+      li.appendChild(K.el("span", "num", x.estado === "cantando" ? "🎤" : String(i + 1)));
+      if (x.cancion && x.cancion.portada) { var im = K.el("img"); im.src = x.cancion.portada; im.alt = ""; li.appendChild(im) }
+      var q = K.el("div", "q"); var b = K.el("b", "", x.nombre); q.appendChild(b);
+      q.appendChild(document.createTextNode(" · " + (x.cancion ? x.cancion.titulo : ""))); li.appendChild(q);
+      ul.appendChild(li);
+      if (x.id === yo.id) mio = x; else if (!mio && x.estado !== "cantando") delante++;
+    });
+    if (mio) {
+      $("miCancion").textContent = "🎵 " + mio.cancion.titulo + " · " + mio.cancion.artista;
+      $("delante").textContent = mio.estado === "espera" ? (delante === 0 ? T("delante0") : T("delante", { n: delante, p: delante === 1 ? T("persona") : T("personas") })) : "";
+    }
+  }
+  function revisaMiTurno() {
+    var mio = cola.filter(function (x) { return x.id === yo.id })[0];
+    if (!mio) {
+      if (yo.id && cola.length >= 0 && miEstado) { $("felicidades").innerHTML = ""; $("felicidades").appendChild(K.el("h2", "", miEstado === "cantando" ? T("gracias") : T("fuera"))) }
+      if (yo.id && miEstado) { yo.id = ""; guarda(); paraMicro(); $("tocaCaja").hidden = true; $("cantandoCaja").hidden = true; clearInterval(alarmaT) }
+      return;
+    }
+    var antes = miEstado; miEstado = mio.estado;
+    if (mio.estado === "toca" && antes !== "toca" && !pc) {
+      $("tocaTxt").textContent = T("toca", { n: yo.nombre }); $("tocaCaja").hidden = false; $("felicidades").hidden = true;
+      alarma(); clearInterval(alarmaT); alarmaT = setInterval(function () { if (miEstado === "toca" && !pc) alarma(); else clearInterval(alarmaT) }, 20000);
+      try { $("tocaCaja").scrollIntoView({ behavior: "smooth" }) } catch (e) {}
+    }
+    if (mio.estado === "espera") { $("tocaCaja").hidden = true; $("felicidades").hidden = false }
+  }
+  $("otra").onclick = function () { paraMicro(); yo.id = ""; miEstado = ""; guarda(); $("pasoLista").hidden = true; $("felicidades").hidden = false; $("nombre").value = ""; $("pasoNombre").hidden = false; if (escuchaCola) { escuchaCola(); escuchaCola = null } };
+
+  // ---------- 4. el micro → ordenador (WebRTC; la «llamada» pasa por Firestore) ----------
+  var pc = null, micro = null, escuchaSenal = null, medidorT = null;
+  $("cantar").onclick = function () {
+    clearInterval(alarmaT); try { speechSynthesis.cancel() } catch (e) {}
+    $("cantar").disabled = true; $("cantandoCaja").hidden = false; $("cantEstado").textContent = T("conectando");
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then(function (st) { micro = st; return llamar() })
+      .catch(function (e) {
+        $("cantar").disabled = false;
+        $("cantEstado").textContent = (e && (e.name === "NotAllowedError" || e.name === "NotFoundError" || e.name === "SecurityError")) ? T("fallo_mic") : T("fallo_con");
+        paraMicro(true);
+      });
+  };
+  function llamar() {
+    pc = new RTCPeerConnection(K.ICE);
+    micro.getTracks().forEach(function (t) { pc.addTrack(t, micro) });
+    var ref = K.SENAL.doc(yo.id), conectado = false;
+    pc.onconnectionstatechange = function () {
+      if (pc && pc.connectionState === "connected") { conectado = true; $("tocaCaja").hidden = true; $("cantEstado").textContent = T("directo"); medidor() }
+      if (pc && (pc.connectionState === "failed")) { $("cantEstado").textContent = T("fallo_con"); paraMicro(true); $("cantar").disabled = false }
+    };
+    return pc.createOffer().then(function (o) { return pc.setLocalDescription(o) })
+      .then(function () { return K.esperaIce(pc, 3000) })
+      .then(function () { return ref.set({ oferta: pc.localDescription.sdp, nombre: yo.nombre, creado: firebase.firestore.FieldValue.serverTimestamp() }) })
+      .then(function () {
+        $("cantEstado").textContent = T("esperando");
+        var reloj = setTimeout(function () { if (!conectado && pc) { $("cantEstado").textContent = T("fallo_con"); paraMicro(true); $("cantar").disabled = false } }, 25000);
+        escuchaSenal = ref.onSnapshot(function (s) {
+          var d = s.data(); if (!d || !d.respuesta || !pc || pc.currentRemoteDescription) return;
+          pc.setRemoteDescription({ type: "answer", sdp: d.respuesta }).catch(function () {});
+        }, function () {});
+        pc.addEventListener("connectionstatechange", function () { if (pc && pc.connectionState === "connected") clearTimeout(reloj) });
+      });
+  }
+  function medidor() {
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume();
+      var an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(micro).connect(an);
+      var buf = new Uint8Array(an.fftSize);
+      clearInterval(medidorT); medidorT = setInterval(function () {
+        an.getByteTimeDomainData(buf); var m = 0; for (var i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i] - 128));
+        $("nivel").style.width = Math.min(100, m / 1.1) + "%";
+      }, 80);
+    } catch (e) {}
+  }
+  var mudo = false;
+  $("silencio").onclick = function () {
+    if (!micro) return; mudo = !mudo; micro.getAudioTracks().forEach(function (t) { t.enabled = !mudo });
+    $("silencio").textContent = mudo ? "🎤 " + T("silenci").replace("🔇 ", "") + " ✕" : T("silenci");
+    $("cantEstado").textContent = mudo ? T("silenciado") : T("directo");
+  };
+  $("acabe").onclick = function () {
+    if (yo.id) K.SENAL.doc(yo.id).update({ fin: true }).catch(function () {});
+    paraMicro(); $("cantandoCaja").hidden = true;
+  };
+  function paraMicro(dejarCaja) {
+    if (escuchaSenal) { escuchaSenal(); escuchaSenal = null }
+    clearInterval(medidorT);
+    try { if (pc) pc.close() } catch (e) {} pc = null;
+    if (micro) micro.getTracks().forEach(function (t) { t.stop() }); micro = null;
+    if (!dejarCaja) $("cantandoCaja").hidden = true;
+  }
+
+  // si ya estaba apuntado (recargó la página), va directo a la lista
+  if (yo.id && yo.nombre) { $("pasoNombre").querySelector("h2").textContent = "👋 " + yo.nombre; $("nombre").hidden = true }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>🎛️ Control Karaoke · Lumimarc</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="stylesheet" href="/karaoke/karaoke.css?v=20261128a">
+<style>
+.wrap{max-width:1200px}
+.rejilla{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.rejilla{grid-template-columns:1fr}}
+.caja h2{margin-top:0}
+.cola li{flex-wrap:wrap}
+.cola .acc{margin-left:auto;display:flex;gap:4px;flex-wrap:wrap}
+.cola .acc button{background:rgba(255,255,255,.08);border:1px solid var(--line);color:var(--txt);border-radius:9px;padding:5px 8px;cursor:pointer;font-size:14px}
+.cola .acc button:hover{border-color:var(--cian)}
+.estado-l{font-size:12px;padding:2px 7px;border-radius:8px;background:var(--line);margin-left:6px}
+.actual{display:flex;gap:14px;align-items:center}
+.actual img{width:84px;height:84px;border-radius:10px;object-fit:cover;background:#111}
+.slider{display:flex;gap:10px;align-items:center;margin:8px 0}
+.slider input[type=range]{flex:1;min-width:0}
+.slider label{min-width:120px}
+.mic{padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.04);margin:6px 0}
+.qrcaja{background:#fff;border-radius:14px;padding:10px;display:inline-block}
+.qrcaja canvas{display:block;width:220px;height:220px;image-rendering:pixelated}
+select.in{font-size:16px;padding:10px}
+.chip{display:inline-block;padding:3px 9px;border-radius:10px;font-size:13px;font-weight:700}
+.chip.on{background:#0b3320;color:var(--verde);border:1px solid var(--verde)}
+.chip.off{background:#3a0d14;color:#ffb3bc;border:1px solid var(--rojo)}
+#qrGrande{position:fixed;inset:0;background:#060b16;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;cursor:pointer}
+#qrGrande canvas{width:min(80vh,90vw);height:min(80vh,90vw);background:#fff;border-radius:20px;padding:2vh;image-rendering:pixelated}
+#qrGrande div{font-size:min(5vh,6vw);font-weight:900;text-align:center}
+@media print{body *{visibility:hidden}#qrImprime,#qrImprime *{visibility:visible}#qrImprime{position:fixed;inset:0;display:flex!important;flex-direction:column;align-items:center;justify-content:center;background:#fff;color:#000}}
+#qrImprime{display:none}
+#clientId{min-width:220px}
+#qrImprime img{width:14cm;height:14cm}
+#qrImprime h1{font:900 34px Arial;color:#000;margin:0 0 10px}
+#qrImprime p{font:20px Arial;color:#000}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="fila" style="justify-content:space-between">
+    <div><div class="mut">Lumimarc Shows · Panel de Marc</div><h1>🎛️ <span class="n">Control</span> Karaoke</h1></div>
+    <div class="fila" id="cabBotones" hidden>
+      <span id="chipAbierto" class="chip off">cerrado</span>
+      <button id="abrir" class="btn verde pq">🟢 Abrir karaoke</button>
+      <button id="pantalla" class="btn neon pq">📺 Abrir Pantalla Karaoke</button>
+    </div>
+  </div>
+
+  <div id="sinPermiso" class="aviso" hidden>🔒 Esta página es solo para Marc. Entra primero con tu cuenta en <a href="/">lumimarcshows.com</a> (👤 Iniciar sesión) y vuelve a abrirla desde el 🔐 Panel de Marc.</div>
+
+  <div id="todo" hidden>
+  <div class="rejilla">
+    <!-- IZQUIERDA: quién canta + cola -->
+    <div>
+      <section class="caja">
+        <h2>🎤 Ahora</h2>
+        <div id="actual" class="actual"><div class="mut">Nadie cantando. Pulsa «⏭ Siguiente» para avisar al primero de la lista.</div></div>
+        <div class="fila" style="margin-top:12px">
+          <button id="siguiente" class="btn neon">⏭ Siguiente (avisa al móvil)</button>
+          <button id="ponerCancion" class="btn vidrio pq">▶ Poner su canción ya</button>
+          <button id="playPausa" class="btn vidrio pq">⏯ Play / pausa</button>
+        </div>
+        <label class="mut" style="display:block;margin-top:8px"><input type="checkbox" id="autoSig" checked> Al acabar la canción (o si pulsa «He acabado»), pausar y avisar solo al siguiente</label>
+      </section>
+
+      <section class="caja">
+        <h2>📋 La lista <span id="nCola" class="mut"></span></h2>
+        <ul id="cola" class="cola"></ul>
+        <div class="fila" style="margin-top:10px">
+          <button id="vaciar" class="btn rojo pq">🧹 Vaciar karaoke (fin de la fiesta)</button>
+          <span id="vaciarMsg" class="mut"></span>
+        </div>
+      </section>
+
+      <section class="caja">
+        <h2>🎚️ Micros</h2>
+        <div class="slider"><label>🔊 Volumen general</label><input type="range" id="volGeneral" min="0" max="200" value="100"><span id="volGeneralV">100%</span></div>
+        <div class="fila"><button id="silenciarTodo" class="btn vidrio pq">🔇 Silenciar todos</button><span class="mut">Limitador anti-pitidos activado.</span></div>
+        <div id="micros"><div class="mut">Todavía no hay ningún micro conectado.</div></div>
+        <p class="mut">💡 Si pita (acople): baja el volumen general, aleja los móviles de los altavoces o gira los altavoces hacia el público.</p>
+      </section>
+    </div>
+
+    <!-- DERECHA: Spotify, efectos, QR -->
+    <div>
+      <section class="caja">
+        <h2>🎵 Spotify <span id="chipSpoti" class="chip off">sin conectar</span></h2>
+        <div id="spotiSin">
+          <p class="mut">1. Un adulto crea una app gratis en <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com</a> (con la cuenta de Spotify Premium de Marc).<br>
+          2. En «Redirect URIs» pone exactamente:<br><code id="redir"></code><br>
+          3. Marca «Web API», guarda, y copia aquí el <b>Client ID</b> (no es secreto; el «Client secret» NO hace falta y no se pone nunca).</p>
+          <div class="fila"><input id="clientId" class="in" placeholder="Client ID de Spotify" maxlength="64" autocomplete="off"><button id="conectar" class="btn verde">🔗 Conectar mi Spotify</button></div>
+          <p class="mut">La contraseña de Spotify la pone un adulto en la página de Spotify. Esta web nunca la ve ni la guarda.</p>
+        </div>
+        <div id="spotiCon" hidden>
+          <div class="fila"><label class="mut">Sonar en:</label><select id="disp" class="in" style="flex:1"></select><button id="recargarDisp" class="btn vidrio pq">🔄</button></div>
+          <div id="spotiInfo" class="mut" style="margin-top:8px"></div>
+          <div class="slider"><label>🎵 Volumen música</label><input type="range" id="volSpoti" min="0" max="100" value="70"><span id="volSpotiV"></span></div>
+          <button id="desconectar" class="btn vidrio pq">Desconectar Spotify</button>
+        </div>
+      </section>
+
+      <section class="caja">
+        <h2>✨ Efectos de la pantalla</h2>
+        <select id="efectos" class="in">
+          <option value="auto">🤖 Cambian solos</option>
+          <option value="neon">💜 Neón</option>
+          <option value="arcoiris">🌈 Arcoíris</option>
+          <option value="estrellas">⭐ Estrellas</option>
+          <option value="fuego">🔥 Fuego</option>
+          <option value="olas">🌊 Olas</option>
+          <option value="calma">🌙 Calma (sin flashes)</option>
+        </select>
+        <label class="mut" style="display:block;margin-top:8px"><input type="checkbox" id="flashes" checked> Flashes con los golpes</label>
+        <p class="mut">Los efectos siguen la voz del micro. En la Pantalla también se puede pulsar «🔊 Escuchar el ordenador».</p>
+      </section>
+
+      <section class="caja">
+        <h2>🔳 QR del karaoke</h2>
+        <div class="fila" style="align-items:flex-start">
+          <div class="qrcaja"><canvas id="qr" width="330" height="330"></canvas></div>
+          <div style="flex:1;min-width:180px">
+            <div class="mut">Lleva a <b>lumimarcshows.com/karaoke</b></div>
+            <div class="fila" style="margin:10px 0"><button id="qrGrandeB" class="btn oro pq">⛶ Enseñar en grande</button><button id="qrPrint" class="btn vidrio pq">🖨️ Imprimir</button></div>
+            <label class="mut">Esquina en la pantalla</label>
+            <select id="qrEsquina" class="in"><option value="br">↘ Abajo derecha</option><option value="bl">↙ Abajo izquierda</option><option value="tr">↗ Arriba derecha</option><option value="tl">↖ Arriba izquierda</option></select>
+            <div class="slider"><label>Tamaño</label><input type="range" id="qrMida" min="14" max="40" value="24"><span id="qrMidaV"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="caja">
+        <h2>⚡ Láser Show</h2>
+        <p class="mut">Abre este control desde el botón «🎤 Karaoke» del Láser Show y su pantalla de fondo enseñará el QR y la letra. Estado: <b id="laserEstado">no conectado</b></p>
+      </section>
+    </div>
+  </div>
+  </div>
+</div>
+<div id="qrGrande" hidden><canvas id="qrG" width="660" height="660"></canvas><div>🎤 Escaneja i apunta't al karaoke!</div></div>
+<div id="qrImprime"><h1>🎤 Escaneja i apunta't al karaoke!</h1><img id="qrImg" alt="QR"><p>lumimarcshows.com/karaoke</p></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/karaoke/qr.js?v=20261128a"></script>
+<script src="/karaoke/comun.js?v=20261128a"></script>
+<script src="/karaoke/control.js?v=20261128a"></script>
+</body>
+</html>
