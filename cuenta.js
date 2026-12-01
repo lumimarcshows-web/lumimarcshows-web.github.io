@@ -49,11 +49,15 @@
   var T = window.lumiT || function (k, d) { return d };   // textos traducidos (idiomas.js)
 
   function el(t, cls, txt) { var e = document.createElement(t); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e }
-  function modal(titulo) {
+  function modal(titulo, fija) {     // fija = solo se cierra con la ✕ (tocar fuera sin querer no la cierra)
     var f = el("div", "lm-fondo"), c = el("div", "lm-caja"), x = el("button", "lm-x", "✕");
     x.type = "button"; x.setAttribute("aria-label", T("cerrar", "Cerrar")); x.onclick = function () { f.remove() };
     c.appendChild(x); c.appendChild(el("h3", "lm-tit", titulo)); f.appendChild(c);
-    f.addEventListener("click", function (e) { if (e.target === f) f.remove() });
+    // cerrar tocando fuera SOLO si el dedo/ratón empezó Y acabó fuera
+    // (antes: seleccionar el texto arrastrando y soltar fuera de la caja la cerraba)
+    var empezoFuera = false;
+    f.addEventListener("pointerdown", function (e) { empezoFuera = (e.target === f) });
+    if (!fija) f.addEventListener("click", function (e) { if (e.target === f && empezoFuera) f.remove(); empezoFuera = false });
     document.body.appendChild(f); return { fondo: f, caja: c };
   }
   function campo(c, tipo, ph, auto) { var i = el("input", "lm-in"); i.type = tipo; i.placeholder = ph; if (auto) i.autocomplete = auto; c.appendChild(i); return i }
@@ -86,12 +90,48 @@
     var g = null;   // la casilla de Google sale DESPUÉS de tocar el chorro bueno
     return { ok: function () { return hecho }, google: function () { return g ? g.tok() : "" }, reset: function () { if (g) g.reset() } };
   }
+  // ---------- ayuda con el correo: no perderlo y terminaciones @gmail.com... ----------
+  // Las cuentas guardadas las ofrece Chrome/Google (formulario de verdad con autocomplete), NO la web.
+  var DOMINIOS = ["gmail.com", "hotmail.com", "outlook.com", "yahoo.es", "icloud.com", "hotmail.es", "outlook.es", "live.com", "yahoo.com", "me.com", "xtec.cat", "gencat.cat", "movistar.es", "telefonica.net"];
+  try { localStorage.removeItem("lm_ultimo_correo") } catch (e) {}     // la versión de antes lo guardaba: se borra
+  // avisar antes de cerrar/salir de la página si hay un correo a medio escribir en la ventana de entrar
+  window.addEventListener("beforeunload", function (e) {
+    var em = document.querySelector(".lm-fondo #lm-email");
+    if (em && em.value.trim() && !auth.currentUser) { e.preventDefault(); e.returnValue = ""; return "" }
+  });
+  function ayudaCorreo(email) {
+    // fila de botoncitos DEBAJO del campo (no flota encima): la lista de Chrome sale igual y no se tapa.
+    // No usa las flechas ni Enter: esas teclas son para la lista de Chrome.
+    var fila = el("div", "lm-sug"); fila.hidden = true; email.parentNode.insertBefore(fila, email.nextSibling);
+    function pinta() {
+      var v = email.value.trim(), at = v.indexOf("@"), items = [];
+      if (v && at !== 0 && v.indexOf(" ") < 0) {
+        var nom = at < 0 ? v : v.slice(0, at), dom = at < 0 ? "" : v.slice(at + 1).toLowerCase();
+        if (DOMINIOS.indexOf(dom) < 0) items = DOMINIOS.filter(function (d) { return d.indexOf(dom) === 0 }).slice(0, 6).map(function (d) { return nom + "@" + d });
+      }
+      fila.innerHTML = "";
+      items.forEach(function (txt) {
+        var o = el("button", "lm-sug-i", "@" + txt.split("@")[1]); o.type = "button"; o.tabIndex = -1; o.title = txt;
+        o.addEventListener("pointerdown", function (e) { e.preventDefault() });      // el campo no pierde el foco (móvil)
+        o.addEventListener("click", function () {
+          email.value = txt; email.dispatchEvent(new Event("change", { bubbles: true })); fila.hidden = true;
+          var p = document.getElementById("lm-pass"); if (p) p.focus();
+        });
+        fila.appendChild(o);
+      });
+      fila.hidden = !items.length;
+    }
+    email.addEventListener("input", pinta);
+    email.addEventListener("blur", function () { setTimeout(function () { if (document.activeElement !== email) fila.hidden = true }, 200) });
+    email.addEventListener("focus", pinta);
+  }
   function abrirLogin(crear, avisoTxt) {
-    var m = modal(crear ? T("crear_cuenta", "Crear cuenta") : T("iniciar", "Iniciar sesión"));
+    var m = modal(crear ? T("crear_cuenta", "Crear cuenta") : T("iniciar", "Iniciar sesión"), true);
     if (avisoTxt) { var av = el("div", "lm-aviso-desc", "🔒 " + avisoTxt); m.caja.appendChild(av) }
     var c = el("form", "lm-form"); c.method = "post"; c.action = "#"; c.autocomplete = "on"; m.caja.appendChild(c);
     var nombre = crear ? campo(c, "text", T("tu_nombre", "Tu nombre o apodo"), "nickname") : null;
-    var email = campo(c, "email", T("correo", "Correo electrónico"), "username"); email.name = "email"; email.id = "lm-email";
+    var email = campo(c, "email", T("correo", "Correo electrónico"), "username"); email.name = "email"; email.id = "lm-email"; email.inputMode = "email"; email.autocapitalize = "none"; email.spellcheck = false;
+    ayudaCorreo(email);
     var pass = campo(c, "password", T("contrasena", "Contraseña (mín. 8)"), crear ? "new-password" : "current-password"); pass.name = "password"; pass.id = "lm-pass"; pass.minLength = 8;
     if (nombre) { nombre.name = "name"; nombre.id = "lm-nombre" }
     var ok18 = null;
