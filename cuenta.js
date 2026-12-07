@@ -285,6 +285,9 @@
     // 🚗 Coche que baila (en directo): cámara + micro del móvil, todo se queda en el móvil
     var coche = el("a", "btn oro lm-ancho", "🚗 " + T("coche", "Coche que baila (en directo)"));
     coche.href = "/coche-que-baila/"; coche.target = "_blank"; coche.rel = "noopener"; c.appendChild(coche);
+    // 📞 Respondedor IA (pedidos de comida por teléfono, en el ordenador). La clave de Gemini se queda en el navegador.
+    var resp = el("a", "btn oro lm-ancho", "📞 " + T("respondedor", "Respondedor IA"));
+    resp.href = "/respondedor-ia/"; resp.target = "_blank"; resp.rel = "noopener"; c.appendChild(resp);
     c.appendChild(el("div", "lm-sub", T("info_marc", "Tu versión con 📤 Publicar y 🌐 Editar web está en tu OneDrive privado. La música llega sola con OneDrive.")));
     // descargas de la versión de Marc (cifradas en la web; la clave solo la puede leer el administrador en Firestore)
     var cd = el("div", "lm-marc-desc");

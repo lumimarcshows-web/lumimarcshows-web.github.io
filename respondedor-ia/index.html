@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Respondedor IA - Lumimarc Shows</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --txt:#eef1ff; --sub:#9aa3c7; --ac:#4f8cff; --ok:#2ecc71; --warn:#ff4d5e; --am:#ffb84d; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:14px 20px; background:linear-gradient(90deg,#4f8cff,#9b59ff); display:flex; align-items:center; gap:12px; }
+  header h1 { margin:0; font-size:22px; }
+  header span { opacity:.85; font-size:14px; }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:16px; padding:16px; }
+  @media (max-width:900px) { main { grid-template-columns:1fr; } }
+  .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:14px; }
+  .card h2 { margin:0 0 10px; font-size:17px; }
+  label { display:block; font-size:13px; color:var(--sub); margin:8px 0 3px; }
+  input, textarea, select { width:100%; padding:8px 10px; border-radius:8px; border:1px solid #333b5e; background:#0f1428; color:var(--txt); font-size:15px; font-family:inherit; }
+  textarea { min-height:70px; resize:vertical; }
+  .fila { display:flex; gap:8px; } .fila > * { flex:1; }
+  button { border:0; border-radius:10px; padding:10px 14px; font-size:15px; font-weight:600; cursor:pointer; color:white; background:var(--ac); }
+  button:disabled { opacity:.45; cursor:default; }
+  .grande { font-size:20px; padding:16px; width:100%; }
+  .verde { background:var(--ok); } .rojo { background:var(--warn); } .gris { background:#4a5378; }
+  #chat { height:46vh; min-height:260px; overflow-y:auto; background:#0b0e1a; border-radius:10px; padding:10px; }
+  .msg { margin:6px 0; padding:8px 12px; border-radius:12px; max-width:85%; line-height:1.35; }
+  .ellos { background:#2a3152; }
+  .ia { background:#1f4fa8; margin-left:auto; }
+  .sis { background:transparent; color:var(--sub); font-size:13px; text-align:center; max-width:100%; }
+  .alerta { background:#5a1420; border:1px solid var(--warn); max-width:100%; }
+  #estado { font-size:18px; font-weight:700; padding:8px 12px; border-radius:10px; background:#262d4d; margin-bottom:10px; }
+  #avisos .aviso { background:#5a1420; border-left:5px solid var(--warn); padding:8px 10px; border-radius:8px; margin-bottom:6px; }
+  #avisos .info { background:#4d3a12; border-left:5px solid var(--am); padding:8px 10px; border-radius:8px; margin-bottom:6px; }
+  #resumen { white-space:pre-wrap; font-size:15px; }
+  details summary { cursor:pointer; color:var(--sub); }
+  .nota { font-size:12px; color:var(--sub); margin-top:6px; }
+  .rango { display:flex; align-items:center; gap:8px; } .rango span { min-width:42px; text-align:right; }
+</style>
+</head>
+<body>
+<header>
+  <div style="font-size:30px">📞🤖</div>
+  <div><h1>Respondedor IA</h1><span>Lumimarc Shows · el asistente que hace tus pedidos por teléfono · v2</span></div>
+  <a href="/" style="margin-left:auto;color:#fff;font-weight:700;text-decoration:none;background:#0003;padding:8px 12px;border-radius:10px">🏠 Panel</a>
+</header>
+
+<main>
+<!-- ============ COLUMNA IZQUIERDA: AJUSTES ============ -->
+<section>
+  <div class="card">
+    <h2>🍽️ Mi pedido</h2>
+    <label>Nombre del bar / restaurante</label>
+    <input id="bar" placeholder="Ej: Bar La Plaza">
+    <label>Qué quiero pedir (una cosa por línea)</label>
+    <textarea id="pedido" placeholder="2 raciones de canelones&#10;1 pollo a l'ast&#10;1 botella de agua"></textarea>
+    <label>Nombre para el pedido</label>
+    <input id="nombre" placeholder="Nombre de quien pide">
+    <label>Dirección de entrega</label>
+    <input id="direccion" placeholder="Calle, número, piso, ciudad">
+    <label>Teléfono de contacto (si lo piden)</label>
+    <input id="telefono" placeholder="Opcional">
+    <div class="fila">
+      <div><label>Hora</label><input id="hora" placeholder="Ej: a las 14:00"></div>
+      <div><label>Pago</label>
+        <select id="pago">
+          <option value="con tarjeta al repartidor">Tarjeta</option>
+          <option value="en efectivo al repartidor">Efectivo</option>
+          <option value="con tarjeta o en efectivo, como prefieran">Tarjeta o efectivo</option>
+        </select></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📝 Mis normas para la IA</h2>
+    <textarea id="normas" placeholder="Ej: Bizum no, solo tarjeta.&#10;Si no tienen canelones, pedir lasaña.&#10;Sin cebolla."></textarea>
+    <label>Cómo de amable es</label>
+    <div class="rango"><input type="range" id="amable" min="1" max="5" value="4"><span id="amableTxt"></span></div>
+  </div>
+
+  <div class="card">
+    <h2>🗣️ Voz e idioma</h2>
+    <label>Idioma de la llamada</label>
+    <select id="idioma">
+      <option value="es-ES">Castellano</option>
+      <option value="ca-ES">Català</option>
+    </select>
+    <label>Motor de voz</label>
+    <select id="motor">
+      <option value="piper">Piper (gratis, voz de humano)</option>
+      <option value="ordenador">Voz del ordenador (la más rápida)</option>
+    </select>
+    <div id="cajaPiper"><label>Voz Piper</label><select id="vozPiper"></select>
+      <div class="nota">La primera vez se descarga la voz (unos 60 MB) y queda guardada.</div></div>
+    <div id="cajaOrdenador"><label>Voz del ordenador</label><select id="voz"></select></div>
+    <div class="fila">
+      <div><label>Volumen</label><div class="rango"><input type="range" id="volumen" min="0" max="1" step="0.05" value="1"><span id="volTxt"></span></div></div>
+      <div><label>Velocidad</label><div class="rango"><input type="range" id="velocidad" min="0.7" max="1.4" step="0.05" value="1"><span id="velTxt"></span></div></div>
+    </div>
+    <button class="gris" id="probarVoz" style="margin-top:10px;width:100%">🔈 Probar voz</button>
+  </div>
+
+  <div class="card">
+    <details>
+      <summary>🔑 Ajustes de adulto (clave de Gemini)</summary>
+      <label>Clave de la API de Gemini (la pone un adulto)</label>
+      <input id="clave" type="password" autocomplete="off" placeholder="Pegar aquí la clave">
+      <label>Modelo</label>
+      <input id="modelo" value="gemini-flash-latest">
+      <div class="nota">La clave se guarda solo en este navegador. No la compartas con nadie.<br>Si la dejas vacía, se usa la clave de Gemini que ya está guardada en este navegador para Otto (⚙️ Configuración de Otto en el Panel), si hay.</div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ COLUMNA DERECHA: LLAMADA ============ -->
+<section>
+  <div class="card">
+    <div id="estado">⏸️ Preparado. Pon el móvil en altavoz al lado del ordenador.</div>
+    <div class="fila">
+      <button class="verde grande" id="iniciar">▶️ Iniciar llamada</button>
+      <button class="rojo grande" id="colgar" disabled>⏹️ Colgar</button>
+    </div>
+    <button class="rojo grande" id="callar" style="margin-top:8px">🔇 CALLAR YA (tecla Esc)</button>
+    <div class="fila" style="margin-top:8px">
+      <button class="gris" id="pausa" disabled>✋ Tomo yo el control</button>
+      <button class="gris" id="repetir" disabled>🔁 Repetir lo último</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>💬 Conversación</h2>
+    <div id="chat"></div>
+    <div class="fila" style="margin-top:8px">
+      <input id="manual" placeholder="Escribe algo y la IA lo dirá con su voz (o, en modo prueba, lo que dice el bar)">
+      <button id="enviarManual" style="flex:0 0 auto">Decir</button>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input type="checkbox" id="modoPrueba" style="width:auto"> Modo prueba: lo que escribo es lo que dice el bar (sin micrófono)</label>
+  </div>
+
+  <div class="card">
+    <h2>⚠️ Avisos</h2>
+    <div id="avisos"><div class="nota">Aquí saldrán las preguntas que tienes que contestar tú, o preguntas raras.</div></div>
+  </div>
+
+  <div class="card">
+    <h2>📋 Resumen del pedido</h2>
+    <div id="resumen" class="nota">Cuando el bar confirme cosas, saldrán aquí.</div>
+  </div>
+</section>
+</main>
+
+<script>
+// ===================== GUARDAR / CARGAR AJUSTES =====================
+const CAMPOS = ['bar','pedido','nombre','direccion','telefono','hora','pago','normas','amable','idioma','volumen','velocidad','clave','modelo','motor'];
+const $ = id => document.getElementById(id);
+const LS = 'respondedorIA_v1';
+function claveGemini() { let k = $('clave').value.trim(); if (!k) { try { k = (localStorage.getItem('otto_api') || '').trim(); } catch (e) {} } return k; }
+function guardar() { const o = {}; CAMPOS.forEach(c => o[c] = $(c).value); o.voz = $('voz').value; o.vozPiper = $('vozPiper').value; try { localStorage.setItem(LS, JSON.stringify(o)); } catch (e) {} }
+function cargar() {
+  try { const o = JSON.parse(localStorage.getItem(LS) || '{}'); CAMPOS.forEach(c => { if (o[c] !== undefined) $(c).value = o[c]; }); return o; } catch (e) { return {}; }
+}
+const guardado = cargar();
+CAMPOS.forEach(c => $(c).addEventListener('input', () => { guardar(); textosRangos(); }));
+
+const AMABLE = { 1:'Seca y directa', 2:'Correcta', 3:'Normal', 4:'Amable', 5:'Muy amable' };
+function textosRangos() {
+  $('amableTxt').textContent = AMABLE[$('amable').value];
+  $('volTxt').textContent = Math.round($('volumen').value * 100) + '%';
+  $('velTxt').textContent = (+$('velocidad').value).toFixed(2) + 'x';
+}
+textosRangos();
+
+// ===================== VOCES DEL ORDENADOR =====================
+function cargarVoces() {
+  const idioma = $('idioma').value.slice(0, 2);
+  const voces = speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith(idioma));
+  const sel = $('voz'); const antes = sel.value || guardado.voz;
+  sel.innerHTML = '';
+  voces.forEach(v => { const o = document.createElement('option'); o.value = v.name; o.textContent = v.name + ' (' + v.lang + ')'; sel.appendChild(o); });
+  if (!voces.length) { const o = document.createElement('option'); o.value = ''; o.textContent = 'No hay voces de este idioma en el ordenador'; sel.appendChild(o); }
+  if ([...sel.options].some(o => o.value === antes)) sel.value = antes;
+}
+// ---- Piper (la misma librería que usa la web de Otto) ----
+const VOCES_PIPER = [
+  ['es_ES-davefx-medium', 'Davefx (España, chico)', 'es'], ['es_ES-sharvard-medium', 'Sharvard (España)', 'es'],
+  ['es_ES-mls_10246-low', 'MLS 10246 (España)', 'es'], ['es_ES-mls_9972-low', 'MLS 9972 (España)', 'es'],
+  ['es_ES-carlfm-x_low', 'Carlfm (España, ligera)', 'es'], ['es_MX-ald-medium', 'Ald (México, chico)', 'es'],
+  ['es_MX-claude-high', 'Claude (México)', 'es'],
+  ['ca_ES-upc_ona-medium', 'Ona (Català, noia)', 'ca'], ['ca_ES-upc_pau-x_low', 'Pau (Català, noi)', 'ca']
+];
+let piperMod = null;
+function piper() { if (!piperMod) piperMod = import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm'); return piperMod; }
+function cargarVocesPiper() {
+  const idioma = $('idioma').value.slice(0, 2), sel = $('vozPiper'), antes = sel.value || guardado.vozPiper;
+  sel.innerHTML = '';
+  VOCES_PIPER.filter(v => v[2] === idioma).forEach(v => { const o = document.createElement('option'); o.value = v[0]; o.textContent = v[1]; sel.appendChild(o); });
+  if ([...sel.options].some(o => o.value === antes)) sel.value = antes;
+}
+function verMotor() { const p = $('motor').value === 'piper'; $('cajaPiper').style.display = p ? '' : 'none'; $('cajaOrdenador').style.display = p ? 'none' : ''; }
+cargarVocesPiper(); verMotor();
+$('motor').addEventListener('change', () => { verMotor(); guardar(); });
+$('vozPiper').addEventListener('change', guardar);
+
+speechSynthesis.onvoiceschanged = cargarVoces; cargarVoces();
+$('idioma').addEventListener('change', () => { cargarVoces(); cargarVocesPiper(); guardar(); });
+$('voz').addEventListener('change', guardar);
+
+let hablando = false, ultimaFrase = '', audioActual = null, finActual = null, turno = 0;
+// 🔇 Callar ya: corta la frase en el momento
+function callar() {
+  turno++;
+  speechSynthesis.cancel();
+  if (audioActual) { audioActual.pause(); audioActual = null; }
+  if (finActual) { const f = finActual; finActual = null; f(); }
+  ponEstado('🔇 Callada. ' + (enLlamada && !pausado ? 'Sigue escuchando.' : ''));
+}
+$('callar').onclick = callar;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') callar(); });
+
+async function decirPiper(texto) {
+  const mio = ++turno;
+  pararEscucha(); hablando = true; ponEstado('⏳ Preparando la voz...');
+  const fin = () => { hablando = false; setTimeout(() => { if (enLlamada && !pausado) escuchar(); }, 350); };
+  try {
+    const tts = await piper();
+    const wav = await tts.predict({ text: texto, voiceId: $('vozPiper').value }, pr => {
+      if (pr && pr.total && pr.loaded < pr.total) ponEstado('⬇️ Descargando la voz... ' + Math.round(pr.loaded / pr.total * 100) + ' %');
+    });
+    if (mio !== turno) { fin(); return; }                 // la han callado mientras se preparaba
+    await new Promise(res => {
+      const a = new Audio(URL.createObjectURL(wav));
+      a.volume = +$('volumen').value; a.playbackRate = +$('velocidad').value;
+      audioActual = a; finActual = res; ponEstado('🗣️ La IA está hablando... (Esc para callar)');
+      a.onended = a.onerror = () => { audioActual = null; finActual = null; res(); };
+      a.play().catch(() => res());
+    });
+  } catch (e) {
+    aviso('Piper no funciona (' + (e.message || e) + '). Uso la voz del ordenador.', 'info');
+    hablando = false; return decirOrdenador(texto);
+  }
+  fin();
+}
+
+function decir(texto) {
+  if (!texto) return Promise.resolve();
+  ultimaFrase = texto;
+  return $('motor').value === 'piper' ? decirPiper(texto) : decirOrdenador(texto);
+}
+function decirOrdenador(texto) {
+  return new Promise(res => {
+    if (!texto) return res();
+    turno++;
+    pararEscucha();
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(texto);
+    const v = speechSynthesis.getVoices().find(x => x.name === $('voz').value);
+    if (v) u.voice = v;
+    u.lang = $('idioma').value; u.volume = +$('volumen').value; u.rate = +$('velocidad').value;
+    hablando = true; ponEstado('🗣️ La IA está hablando...');
+    u.onend = u.onerror = () => { hablando = false; setTimeout(() => { if (enLlamada && !pausado) escuchar(); res(); }, 350); };
+    speechSynthesis.speak(u);
+  });
+}
+$('probarVoz').onclick = () => decir($('idioma').value === 'ca-ES' ? 'Hola! Sóc l\'assistent de veu de Lumimarc Shows.' : 'Hola, soy el asistente de voz de Lumimarc Shows.');
+
+// ===================== CHAT Y AVISOS =====================
+function burbuja(texto, tipo) {
+  const d = document.createElement('div'); d.className = 'msg ' + tipo; d.textContent = texto;
+  $('chat').appendChild(d); $('chat').scrollTop = 1e9;
+}
+function ponEstado(t) { $('estado').textContent = t; }
+function aviso(t, tipo) {
+  const av = $('avisos'); if (av.querySelector('.nota')) av.innerHTML = '';
+  const d = document.createElement('div'); d.className = tipo || 'aviso';
+  d.textContent = new Date().toLocaleTimeString().slice(0, 5) + ' · ' + t; av.prepend(d);
+}
+
+// Preguntas personales que NUNCA se contestan (la IA tampoco)
+const PELIGRO = /(est[aá]s? sol[ao]|est[aá]is sol[ao]s|vive sol[ao]|vius sol[ao]|esteu sols|sola a casa|cuántos años|quants anys|qué edad|quina edat|alarma|llave|clau\b|por dónde (se )?entra|per on s'entra|cuándo (no )?est[aá]is|quan (no )?(hi )?sou|fuera de casa|fora de casa|vacaciones|vacances|quién vive|qui viu|cómo es (tu|la) casa|com és (la|ta) casa|puerta trasera|porta del darrere|despensa|rebost)/i;
+
+// ===================== GEMINI =====================
+let historial = [];   // {role:'user'|'model', parts:[{text}]}
+function instrucciones() {
+  const ca = $('idioma').value === 'ca-ES';
+  return `Eres un ASISTENTE DE VOZ con inteligencia artificial que está en una llamada de teléfono con el bar/restaurante "${$('bar').value || 'el restaurante'}" para hacer un pedido de comida a domicilio en nombre de la familia de ${$('nombre').value || 'la clienta'}.
+Hablas SIEMPRE en ${ca ? 'catalán' : 'castellano de España'}. Frases cortas y naturales, como en una llamada (máximo 2 frases).
+Tono: ${AMABLE[$('amable').value]}. Siempre educado: nunca insultas, nunca amenazas, nunca hablas de denuncias ni de abogados.
+
+DATOS DEL PEDIDO (solo puedes usar esto):
+- Comida: ${$('pedido').value.replace(/\n/g, '; ') || '(vacío)'}
+- Nombre del pedido: ${$('nombre').value || '(no dado)'}
+- Dirección de entrega: ${$('direccion').value || '(no dada)'}
+- Teléfono de contacto: ${$('telefono').value || '(no dar)'}
+- Hora: ${$('hora').value || 'lo antes posible'}
+- Pago: ${$('pago').value}
+NORMAS DE LA FAMILIA: ${$('normas').value || '(ninguna)'}
+
+REGLAS MUY IMPORTANTES:
+1. Si te preguntan si eres una persona, di la verdad: eres un asistente de IA que llama de parte de la familia.
+2. NUNCA des información personal que no sea para el pedido: edad, si alguien está solo, cuándo no hay nadie en casa, vacaciones, cómo es la casa, por dónde se entra, llaves, alarmas, despensa, quién vive allí, etc. Responde con educación: "Eso no lo puedo decir, solo llamo para el pedido." y marca "peligro": true.
+3. No te inventes nada. Si preguntan algo que no está en los datos (por ejemplo cambiar un plato, un precio que hay que aceptar, un extra), di "Un momento, lo consulto" y pon la pregunta en "pregunta_para_marc".
+4. Si piden Bizum u otro pago que no está permitido, di con educación cómo se pagará.
+5. Repite y confirma el pedido cuando el bar lo pida o antes de colgar. Anota precio y hora de entrega si los dicen.
+6. Cuando todo esté confirmado, despídete ("Muchas gracias, hasta luego") y pon "estado": "terminado".
+
+Responde SOLO con JSON así:
+{"decir": "lo que dices en voz alta (vacío si te toca esperar)", "estado": "en_curso" | "esperando_a_marc" | "terminado", "peligro": false, "pregunta_para_marc": "", "resumen": "qué está confirmado hasta ahora: platos, precio, hora de entrega"}`;
+}
+
+async function llamarGemini() {
+  const clave = claveGemini();
+  if (!clave) throw new Error('Falta la clave de Gemini (Ajustes de adulto).');
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('modelo').value.trim() || 'gemini-flash-latest')}:generateContent`;
+  const cuerpo = (conPensar) => JSON.stringify({
+    systemInstruction: { parts: [{ text: instrucciones() }] },
+    contents: historial,
+    generationConfig: Object.assign({ responseMimeType: 'application/json', temperature: 0.4 }, conPensar ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+  });
+  let r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(true) });
+  if (r.status === 400) r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(false) });
+  if (!r.ok) throw new Error('Gemini dice error ' + r.status + ': ' + (await r.text()).slice(0, 200));
+  const j = await r.json();
+  const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  historial.push({ role: 'model', parts: [{ text: txt }] });
+  try { return JSON.parse(txt.replace(/^```json|```$/g, '').trim()); } catch (e) { return { decir: '', estado: 'esperando_a_marc', pregunta_para_marc: 'La IA no ha respondido bien. Contesta tú.' }; }
+}
+
+let ocupado = false;
+async function ellosDicen(texto) {
+  if (!texto.trim()) return;
+  burbuja('🍽️ ' + texto, 'ellos');
+  historial.push({ role: 'user', parts: [{ text: 'El bar dice: ' + texto }] });
+  if (PELIGRO.test(texto)) {
+    aviso('🚨 PREGUNTA PERSONAL: "' + texto + '". ¡No se contesta! La IA dirá que no puede darla.');
+    if (pausado) return;
+    const no = $('idioma').value === 'ca-ES' ? 'Això no ho puc dir, només truco per la comanda.' : 'Eso no lo puedo decir, solo llamo para el pedido.';
+    historial.push({ role: 'model', parts: [{ text: JSON.stringify({ decir: no, estado: 'en_curso', peligro: true }) }] });
+    burbuja('🚨 Pregunta personal: la IA no la contesta', 'alerta');
+    burbuja('🤖 ' + no, 'ia'); await decir(no);
+    return;
+  }
+  if (pausado) return;
+  ocupado = true; ponEstado('🤔 Pensando...');
+  try {
+    const r = await llamarGemini();
+    if (r.peligro) { burbuja('🚨 Pregunta personal: la IA no la contesta', 'alerta'); aviso('🚨 PREGUNTA PERSONAL: "' + texto + '". La IA no la contesta.'); }
+    // Nada de amenazas ni denuncias: si la IA lo dice, se cambia por una frase educada
+    if (r.decir && /denunci|polic[ií]|abogad|advocat|juzgad|jutjat|amenaz|amena[cç]|demand/i.test(r.decir)) {
+      aviso('La IA iba a decir algo no permitido (amenaza o denuncia). Se ha cambiado por una frase educada.', 'info');
+      r.decir = $('idioma').value === 'ca-ES' ? 'D\'acord, cap problema. Seguim amb la comanda.' : 'De acuerdo, no pasa nada. Seguimos con el pedido.';
+    }
+    if (r.pregunta_para_marc) { aviso('❓ Contesta tú: ' + r.pregunta_para_marc, 'info'); ponEstado('❓ Te toca: ' + r.pregunta_para_marc); }
+    if (r.resumen) $('resumen').textContent = r.resumen;
+    if (r.decir) { burbuja('🤖 ' + r.decir, 'ia'); await decir(r.decir); }
+    if (r.estado === 'terminado') { ponEstado('✅ Pedido terminado. Revisa el resumen y cuelga.'); }
+    else if (!r.pregunta_para_marc) ponEstado('👂 Escuchando...');
+  } catch (e) { aviso('Error: ' + e.message, 'info'); ponEstado('⚠️ Error. Puedes contestar tú escribiendo abajo.'); }
+  ocupado = false;
+}
+
+// ===================== MICRÓFONO (escuchar al bar) =====================
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, enLlamada = false, pausado = false, trozo = '', temporizador = null;
+function escuchar() {
+  if (!SR || $('modoPrueba').checked || hablando || !enLlamada) return;
+  if (rec) return;
+  rec = new SR(); rec.lang = $('idioma').value; rec.continuous = true; rec.interimResults = true;
+  rec.onresult = ev => {
+    let parcial = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      if (ev.results[i].isFinal) trozo += ' ' + ev.results[i][0].transcript; else parcial += ev.results[i][0].transcript;
+    }
+    ponEstado('👂 Oigo: ' + (trozo + ' ' + parcial).trim().slice(-90));
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => { const t = trozo.trim(); trozo = ''; if (t && !ocupado) ellosDicen(t); }, 1300);
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed') aviso('El navegador no deja usar el micrófono. Dale permiso.', 'info'); };
+  rec.onend = () => { rec = null; if (enLlamada && !hablando && !pausado) setTimeout(escuchar, 200); };
+  try { rec.start(); ponEstado('👂 Escuchando...'); } catch (e) { rec = null; }
+}
+function pararEscucha() { if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch (e) {} } }
+
+// ===================== BOTONES =====================
+$('iniciar').onclick = async () => {
+  if (!$('pedido').value.trim()) return aviso('Escribe primero qué quieres pedir.', 'info');
+  if (!claveGemini()) return aviso('Falta la clave de Gemini: que un adulto la ponga en Ajustes de adulto.', 'info');
+  if (!SR && !$('modoPrueba').checked) aviso('Este navegador no tiene reconocimiento de voz. Usa Chrome, o el modo prueba.', 'info');
+  historial = []; $('chat').innerHTML = ''; $('resumen').textContent = '';
+  enLlamada = true; pausado = false;
+  $('iniciar').disabled = true; $('colgar').disabled = false; $('pausa').disabled = false; $('repetir').disabled = false;
+  burbuja('Llamada empezada a ' + ($('bar').value || 'el bar') + ' · ' + new Date().toLocaleTimeString().slice(0, 5), 'sis');
+  const ca = $('idioma').value === 'ca-ES';
+  const saludo = ca
+    ? `Hola, bona tarda. Sóc un assistent d'intel·ligència artificial i truco de part de la família de ${$('nombre').value || 'la clienta'} per fer una comanda a domicili.`
+    : `Hola, buenas. Soy un asistente de inteligencia artificial y llamo de parte de la familia de ${$('nombre').value || 'la clienta'} para hacer un pedido a domicilio.`;
+  historial.push({ role: 'user', parts: [{ text: '(Empieza la llamada. El asistente ya ha saludado y se ha presentado como IA.)' }] });
+  historial.push({ role: 'model', parts: [{ text: JSON.stringify({ decir: saludo, estado: 'en_curso' }) }] });
+  burbuja('🤖 ' + saludo, 'ia');
+  await decir(saludo);
+};
+$('colgar').onclick = () => {
+  enLlamada = false; pausado = false; pararEscucha(); callar(); clearTimeout(temporizador);
+  $('iniciar').disabled = false; $('colgar').disabled = true; $('pausa').disabled = true; $('repetir').disabled = true;
+  burbuja('Llamada terminada · ' + new Date().toLocaleTimeString().slice(0, 5), 'sis');
+  ponEstado('⏹️ Llamada terminada. Mira el resumen.');
+};
+$('pausa').onclick = () => {
+  pausado = !pausado;
+  if (pausado) { pararEscucha(); callar(); $('pausa').textContent = '🤖 Devolver a la IA'; ponEstado('✋ Hablas tú. La IA está callada.'); }
+  else { $('pausa').textContent = '✋ Tomo yo el control'; ponEstado('👂 Escuchando...'); escuchar(); }
+};
+$('repetir').onclick = () => decir(ultimaFrase);
+async function manual() {
+  const t = $('manual').value.trim(); if (!t) return; $('manual').value = '';
+  if ($('modoPrueba').checked) { if (!enLlamada) return aviso('Pulsa primero Iniciar llamada.', 'info'); return ellosDicen(t); }
+  burbuja('🤖 (Marc) ' + t, 'ia');
+  historial.push({ role: 'model', parts: [{ text: JSON.stringify({ decir: t, estado: 'en_curso' }) }] });
+  await decir(t);
+}
+$('enviarManual').onclick = manual;
+$('manual').addEventListener('keydown', e => { if (e.key === 'Enter') manual(); });
+</script>
+</body>
+</html>
