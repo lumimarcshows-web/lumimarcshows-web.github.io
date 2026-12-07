@@ -43,7 +43,7 @@
 <body>
 <header>
   <div style="font-size:30px">📞🤖</div>
-  <div><h1>Respondedor IA</h1><span>Lumimarc Shows · el asistente que hace tus pedidos por teléfono · v2</span></div>
+  <div><h1>Respondedor IA</h1><span>Lumimarc Shows · el asistente que hace tus pedidos por teléfono · v3</span></div>
   <a href="/" style="margin-left:auto;color:#fff;font-weight:700;text-decoration:none;background:#0003;padding:8px 12px;border-radius:10px">🏠 Panel</a>
 </header>
 
@@ -109,6 +109,8 @@
       <input id="clave" type="password" autocomplete="off" placeholder="Pegar aquí la clave">
       <label>Modelo</label>
       <input id="modelo" value="gemini-flash-latest">
+      <button class="gris" id="probarModelos" style="margin-top:8px;width:100%">🧪 Probar modelos de Gemini</button>
+      <div class="nota">Si un modelo no va (mucha gente, límite o es antiguo), la web prueba el siguiente y se guarda el que funciona para la próxima vez.</div>
       <div class="nota">La clave se guarda solo en este navegador. No la compartas con nadie.<br>Si la dejas vacía, se usa la clave de Gemini que ya está guardada en este navegador para Otto (⚙️ Configuración de Otto en el Panel), si hay.</div>
     </details>
   </div>
@@ -118,6 +120,7 @@
 <section>
   <div class="card">
     <div id="estado">⏸️ Preparado. Pon el móvil en altavoz al lado del ordenador.</div>
+    <div id="modeloActivo" class="nota" style="margin:-4px 0 10px"></div>
     <div class="fila">
       <button class="verde grande" id="iniciar">▶️ Iniciar llamada</button>
       <button class="rojo grande" id="colgar" disabled>⏹️ Colgar</button>
@@ -309,20 +312,73 @@ Responde SOLO con JSON así:
 {"decir": "lo que dices en voz alta (vacío si te toca esperar)", "estado": "en_curso" | "esperando_a_marc" | "terminado", "peligro": false, "pregunta_para_marc": "", "resumen": "qué está confirmado hasta ahora: platos, precio, hora de entrega"}`;
 }
 
-async function llamarGemini() {
+// ---- Modelos de Gemini: si uno no va (503 mucha gente, 429 límite, 404 antiguo), se prueba el siguiente ----
+const MODELOS_BASE = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+const LSM = 'respondedorIA_modeloBueno';
+function leeBueno() { try { return localStorage.getItem(LSM) || ''; } catch (e) { return ''; } }
+function ponBueno(m) { try { localStorage.setItem(LSM, m); } catch (e) {} verModelo(); }
+function verModelo(extra) { const b = leeBueno(); $('modeloActivo').textContent = (b ? '🧠 Modelo de Gemini: ' + b : '🧠 Modelo de Gemini: se probará al iniciar la llamada') + (extra ? ' · ' + extra : ''); }
+verModelo();
+let listaApi = null;
+async function modelosAProbar(clave) {
+  if (!listaApi) {
+    listaApi = [];
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300', { headers: { 'x-goog-api-key': clave } });
+      if (r.ok) {
+        const j = await r.json();
+        listaApi = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+          .map(m => m.name.replace('models/', ''))
+          .filter(n => /flash/.test(n) && !/tts|image|live|audio|embed/.test(n))
+          .sort((a, b) => (/preview|exp/.test(a) - /preview|exp/.test(b)) || b.localeCompare(a, undefined, { numeric: true }));
+      }
+    } catch (e) {}
+  }
+  return [...new Set([leeBueno(), $('modelo').value.trim(), ...MODELOS_BASE.slice(0, 2), ...listaApi, ...MODELOS_BASE.slice(2)].filter(Boolean))];   // primero los nuevos
+}
+function porQue(st) { return st === 503 ? 'hay demasiada gente usándolo' : st === 429 ? 'límite gratis gastado' : st === 404 ? 'es antiguo o no existe' : 'error ' + st; }
+// Pregunta a Gemini probando modelos hasta que uno conteste. Devuelve el texto.
+async function geminiTexto(system, contents, json) {
   const clave = claveGemini();
   if (!clave) throw new Error('Falta la clave de Gemini (Ajustes de adulto).');
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent($('modelo').value.trim() || 'gemini-flash-latest')}:generateContent`;
-  const cuerpo = (conPensar) => JSON.stringify({
-    systemInstruction: { parts: [{ text: instrucciones() }] },
-    contents: historial,
-    generationConfig: Object.assign({ responseMimeType: 'application/json', temperature: 0.4 }, conPensar ? { thinkingConfig: { thinkingBudget: 0 } } : {})
-  });
-  let r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(true) });
-  if (r.status === 400) r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(false) });
-  if (!r.ok) throw new Error('Gemini dice error ' + r.status + ': ' + (await r.text()).slice(0, 200));
-  const j = await r.json();
-  const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  const lista = await modelosAProbar(clave), fallos = [];
+  for (const m of lista) {
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent';
+    const cuerpo = (conPensar) => JSON.stringify(Object.assign(system ? { systemInstruction: { parts: [{ text: system }] } } : {}, {
+      contents, generationConfig: Object.assign(json ? { responseMimeType: 'application/json' } : {}, { temperature: 0.4 }, conPensar ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+    }));
+    let r;
+    try {
+      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(true) });
+      if (r.status === 400) r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(false) });
+    } catch (e) { fallos.push(m + ': sin internet'); continue; }
+    if (r.ok) {
+      const j = await r.json();
+      const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      if (!txt) { fallos.push(m + ': respuesta vacía'); continue; }
+      if (m !== leeBueno()) { if (leeBueno()) aviso('🔄 El modelo ' + leeBueno() + ' no va ahora. Uso ' + m + ' (se queda para la próxima vez).', 'info'); ponBueno(m); }
+      return txt;
+    }
+    const t = (await r.text()).slice(0, 300);
+    if (r.status === 403 || (r.status === 400 && /API key|API_KEY|api_key/.test(t))) throw new Error('La clave de Gemini no vale o no tiene permiso. Revísala en Ajustes de adulto.');
+    fallos.push(m + ': ' + porQue(r.status));
+    ponEstado('🔄 ' + m + ' no va (' + porQue(r.status) + '). Pruebo otro modelo...');
+  }
+  throw new Error('Ningún modelo de Gemini funciona ahora (' + fallos.join(' · ') + '). Espera un poco o contesta tú escribiendo.');
+}
+async function probarModelos() {
+  ponEstado('🧪 Probando Gemini...');
+  const txt = await geminiTexto('', [{ role: 'user', parts: [{ text: 'Hola, esta es una prueba para ver si el modelo de Gemini funciona. Responde solo: ok' }] }], false);
+  verModelo('✅ funciona');
+  return txt;
+}
+$('probarModelos').onclick = async () => {
+  try { await probarModelos(); ponEstado('✅ Gemini funciona con ' + leeBueno() + '.'); }
+  catch (e) { aviso('Error: ' + e.message, 'info'); ponEstado('⚠️ Gemini no funciona ahora.'); }
+};
+
+async function llamarGemini() {
+  const txt = await geminiTexto(instrucciones(), historial, true);
   historial.push({ role: 'model', parts: [{ text: txt }] });
   try { return JSON.parse(txt.replace(/^```json|```$/g, '').trim()); } catch (e) { return { decir: '', estado: 'esperando_a_marc', pregunta_para_marc: 'La IA no ha respondido bien. Contesta tú.' }; }
 }
@@ -387,6 +443,9 @@ $('iniciar').onclick = async () => {
   if (!$('pedido').value.trim()) return aviso('Escribe primero qué quieres pedir.', 'info');
   if (!claveGemini()) return aviso('Falta la clave de Gemini: que un adulto la ponga en Ajustes de adulto.', 'info');
   if (!SR && !$('modoPrueba').checked) aviso('Este navegador no tiene reconocimiento de voz. Usa Chrome, o el modo prueba.', 'info');
+  $('iniciar').disabled = true;
+  try { await probarModelos(); }
+  catch (e) { $('iniciar').disabled = false; aviso('Error: ' + e.message, 'info'); return ponEstado('⚠️ Gemini no funciona ahora. Espera un poco y vuelve a pulsar Iniciar llamada.'); }
   historial = []; $('chat').innerHTML = ''; $('resumen').textContent = '';
   enLlamada = true; pausado = false;
   $('iniciar').disabled = true; $('colgar').disabled = false; $('pausa').disabled = false; $('repetir').disabled = false;
