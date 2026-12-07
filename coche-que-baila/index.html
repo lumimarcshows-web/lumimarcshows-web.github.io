@@ -16,11 +16,13 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 input{display:none}
 #vu{position:fixed;right:10px;top:60px;width:12px;height:120px;background:#222;border-radius:6px;overflow:hidden}
 #vu i{position:absolute;bottom:0;left:0;right:0;background:#ffd21f;height:0}
+#ia{position:fixed;left:10px;top:60px;font:700 12px system-ui;background:#000a;border-radius:8px;padding:4px 8px;pointer-events:none}
 </style></head><body>
 <video id="v" playsinline muted></video>
 <canvas id="c"></canvas>
 <div id="msg">▶ Pulsa EMPEZAR y apunta a la parte de atrás de un coche</div>
 <div id="vu"><i></i></div>
+<div id="ia">🧠 IA: cargando…</div>
 <div class="bar">
   <button id="go">▶ EMPEZAR</button>
   <button class="s" id="cam">🔄 Cámara</button>
@@ -31,28 +33,59 @@ input{display:none}
 </div>
 <script>
 {
-// ===== Coche que baila EN DIRECTO — Lumimarc Shows =====
+// ===== Coche que baila EN DIRECTO — Lumimarc Shows (v2, 2026-12-07) =====
 // Todo pasa dentro del móvil: no se envía ninguna imagen ni sonido a ningún sitio.
+// Lo único que se descarga de internet es el "cerebro" de la IA (COCO-SSD), una sola vez; la IA trabaja en el móvil.
+//
+// Cómo encuentra la matrícula (v2):
+//  1) La IA busca COCHES (también camiones, buses y motos) en la imagen, aunque estés dentro de un coche mirando al de delante.
+//  2) Dentro de cada coche (y de vez en cuando en toda la imagen, por si la IA no lo ve) busca la matrícula:
+//     un rectángulo CLARO (blanco o amarillo, comparado con lo que lo rodea), alargado, con LETRAS oscuras dentro
+//     (muchos cambios claro-oscuro en horizontal) y, si es europea, la franja AZUL a la izquierda.
+//  3) Cada matrícula se sigue entre fotogramas y se tapa con una cara amarilla. Si se pierde un momento, la cara se queda 1,5 s.
 const v=document.getElementById('v'),c=document.getElementById('c'),x=c.getContext('2d');
-const msg=document.getElementById('msg'),vuBar=document.querySelector('#vu i');
-const AW=160,AH=120;                         // tamaño pequeño para analizar rápido
-const a=document.createElement('canvas');a.width=AW;a.height=AH;const ax=a.getContext('2d',{willReadFrequently:true});
+const msg=document.getElementById('msg'),vuBar=document.querySelector('#vu i'),iaTxt=document.getElementById('ia');
+const a=document.createElement('canvas');const ax=a.getContext('2d',{willReadFrequently:true});
 let fuente=null, frontal=false, stream=null;
 let manual=false, pasoManual=0, debug=false, colIdx=0;
 const COL=['#ff2a2a','#fff6c0','#3080ff','#30ff70','#ff40ff'];
-// posiciones suavizadas (en coordenadas del vídeo, 0..1)
-let L1=null,L2=null,P=null,vistoT=0;
+let L1=null,L2=null,vistoLuces=0;            // luces (coordenadas del vídeo, 0..1)
+let placas=[];                               // matrículas seguidas: {x,y,w,h (centro y tamaño, 0..1), t, n}
+let manualP=null;
 let nivel=0,media=0.02,golpe=0,ultimoGolpe=0,nGolpes=0;
+let coches=[],cochesT=0,modelo=null,iaOcupada=false,ultimaIA=0,vuelta=0,dbgCand=[];
 
 function tam(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio}
 addEventListener('resize',tam);tam();
+function fw(){return fuente.videoWidth||fuente.naturalWidth||fuente.width}
+function fh(){return fuente.videoHeight||fuente.naturalHeight||fuente.height}
+
+// ---------- la IA (se carga sola; si no hay internet, funciona sin ella con toda la imagen) ----------
+function script(u){return new Promise((ok,ko)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+script('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js')
+ .then(()=>script('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js'))
+ .then(()=>cocoSsd.load({base:'lite_mobilenet_v2'}))
+ .then(m=>{modelo=m;iaTxt.textContent='🧠 IA: lista'})
+ .catch(()=>{iaTxt.textContent='🧠 IA: sin internet (busco en toda la imagen)'});
+function pasaIA(n){
+  if(!modelo||iaOcupada||n-ultimaIA<180)return;
+  iaOcupada=true;ultimaIA=n;const W=fw(),H=fh(),f=fuente;
+  modelo.detect(f,8,0.3).then(r=>{
+    if(f!==fuente)return;
+    coches=r.filter(o=>/^(car|truck|bus|motorcycle)$/.test(o.class))
+      .map(o=>({x:o.bbox[0]/W,y:o.bbox[1]/H,w:o.bbox[2]/W,h:o.bbox[3]/H,s:o.score}))
+      .sort((p,q)=>q.w*q.h-p.w*p.h).slice(0,4);
+    cochesT=performance.now();
+    iaTxt.textContent='🧠 IA: '+(coches.length?coches.length+' coche'+(coches.length>1?'s':''):'busco coches…');
+  }).catch(()=>{}).finally(()=>{iaOcupada=false});
+}
 
 // ---------- cámara + micrófono ----------
 async function empezar(){
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frontal?'user':'environment',width:{ideal:1280}},audio:true});
-    v.srcObject=new MediaStream(stream.getVideoTracks());await v.play();fuente=v;
+    v.srcObject=new MediaStream(stream.getVideoTracks());await v.play();fuente=v;placas=[];coches=[];
     if(!window._ac){const ac=new (window.AudioContext||window.webkitAudioContext)();window._ac=ac;
       const src=ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
       const an=ac.createAnalyser();an.fftSize=1024;src.connect(an);window._an=an;window._buf=new Uint8Array(an.frequencyBinCount);}
@@ -64,77 +97,153 @@ document.getElementById('go').onclick=empezar;
 document.getElementById('cam').onclick=()=>{frontal=!frontal;if(stream)empezar()};
 document.getElementById('col').onclick=()=>{colIdx=(colIdx+1)%(COL.length+1)};
 document.getElementById('dbg').onclick=e=>{debug=!debug;e.target.classList.toggle('on',debug)};
-document.getElementById('man').onclick=e=>{manual=!manual;pasoManual=0;e.target.classList.toggle('on',manual);
+document.getElementById('man').onclick=e=>{manual=!manual;pasoManual=0;manualP=null;e.target.classList.toggle('on',manual);
   msg.textContent=manual?'👆 Toca la luz IZQUIERDA':'🔎 Modo automático'};
+function usarImagen(im){fuente=im;placas=[];coches=[];L1=L2=null;ultimaIA=0;msg.textContent='📷 Foto cargada: buscando…'}
 document.getElementById('foto').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
-  im.onload=()=>{fuente=im;L1=L2=P=null;msg.textContent='📷 Foto cargada: buscando…'};im.src=URL.createObjectURL(f)};
+  im.onload=()=>usarImagen(im);im.src=URL.createObjectURL(f)};
 
 // ---------- dónde se dibuja el vídeo en pantalla (modo "cover") ----------
-function dims(){const w=fuente.videoWidth||fuente.naturalWidth||fuente.width,h=fuente.videoHeight||fuente.naturalHeight||fuente.height;
-  const s=Math.max(c.width/w,c.height/h);return {w,h,s,ox:(c.width-w*s)/2,oy:(c.height-h*s)/2}}
+function dims(){const w=fw(),h=fh();const s=Math.max(c.width/w,c.height/h);return {w,h,s,ox:(c.width-w*s)/2,oy:(c.height-h*s)/2}}
 const aPant=(p,d)=>[d.ox+p[0]*d.w*d.s,d.oy+p[1]*d.h*d.s];
 
 c.addEventListener('pointerdown',e=>{if(!manual||!fuente)return;const d=dims();
   const p=[((e.clientX*devicePixelRatio)-d.ox)/(d.w*d.s),((e.clientY*devicePixelRatio)-d.oy)/(d.h*d.s)];
-  if(pasoManual===0)L1=p;else if(pasoManual===1)L2=p;else P=p;
+  if(pasoManual===0)L1=p;else if(pasoManual===1)L2=p;else manualP={x:p[0],y:p[1],w:.18,h:.05};
   pasoManual=(pasoManual+1)%3;msg.textContent=['👆 Toca la luz IZQUIERDA','👆 Toca la luz DERECHA','👆 Toca la MATRÍCULA'][pasoManual]});
 
-// ---------- detector por colores ----------
-// rojo = luces traseras · blanco/amarillo = matrícula · azul = franja de Europa
-function tipo(r,g,b){
-  const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-  if(r>110&&r>g*1.7&&r>b*1.5)return 1;                         // rojo
-  if(mn>150&&mx-mn<45)return 2;                                 // blanco
-  if(r>170&&g>150&&b<110&&r-g<50)return 2;                      // matrícula amarilla
-  if(b>90&&b>r*1.5&&b>g*1.15)return 3;                          // azul
-  return 0}
-function manchas(m,t){ // grupos de píxeles juntos del mismo tipo
-  const vis=new Uint8Array(AW*AH),out=[],pila=[];
-  for(let i=0;i<AW*AH;i++){if(m[i]!==t||vis[i])continue;
-    let n=0,x0=AW,x1=0,y0=AH,y1=0,sx=0,sy=0;pila.push(i);vis[i]=1;
-    while(pila.length){const k=pila.pop(),px=k%AW,py=(k/AW)|0;n++;sx+=px;sy+=py;
-      if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
-      for(const q of[k-1,k+1,k-AW,k+AW]){if(q<0||q>=AW*AH||vis[q]||m[q]!==t)continue;
-        if((q===k-1&&px===0)||(q===k+1&&px===AW-1))continue;vis[q]=1;pila.push(q)}}
-    if(n>=4)out.push({n,x0,x1,y0,y1,cx:sx/n,cy:sy/n,w:x1-x0+1,h:y1-y0+1})}
-  return out}
-let cajas=null;
-function detecta(){
-  const d=dims();
-  // recorta igual que se ve en pantalla para analizar solo lo visible
-  ax.drawImage(fuente,0,0,AW,AH);
-  const px=ax.getImageData(0,0,AW,AH).data,m=new Uint8Array(AW*AH);
-  for(let i=0;i<AW*AH;i++)m[i]=tipo(px[i*4],px[i*4+1],px[i*4+2]);
-  const rojos=manchas(m,1).filter(b=>b.n>=6),blancos=manchas(m,2);
-  // --- matrícula: rectángulo blanco alargado; si tiene azul a la izquierda, ¡premio!
-  let mejor=null,ms=0;
-  for(const b of blancos){const asp=b.w/b.h,llen=b.n/(b.w*b.h);
-    if(asp<1.8||asp>7||b.w<8||llen<0.35)continue;
-    let azul=0;for(let yy=b.y0;yy<=b.y1;yy++)for(let xx=Math.max(0,b.x0-4);xx<=b.x0+Math.ceil(b.w*.15);xx++)if(m[yy*AW+xx]===3)azul++;
-    let s=b.n*llen*(1-Math.abs(asp-4.5)/6)+azul*8;
-    if(rojos.length>=2)s*=1.5;
-    if(s>ms){ms=s;mejor=b}}
-  // --- luces: dos manchas rojas grandes a la misma altura, una a cada lado
-  let par=null,ps=0;
-  for(let i=0;i<rojos.length;i++)for(let j=i+1;j<rojos.length;j++){
-    let A=rojos[i],B=rojos[j];if(A.cx>B.cx)[A,B]=[B,A];
-    const dx=B.cx-A.cx,dy=Math.abs(B.cy-A.cy);if(dx<AW*.12||dy>AW*.08)continue;
-    const tamParecido=Math.min(A.n,B.n)/Math.max(A.n,B.n);
-    let s=(A.n+B.n)*tamParecido*(1-dy/(AW*.08));
-    if(mejor){const mx=mejor.cx;if(A.cx<mx&&B.cx>mx)s*=2.5;else s*=.5}
-    if(s>ps){ps=s;par=[A,B]}}
-  if(!par&&rojos.length===1&&rojos[0].n>30)par=[rojos[0]];
-  cajas={rojos,blancos,mejor,par};
-  const N=p=>[p[0]/AW,p[1]/AH],suave=(o,n,k)=>o?[o[0]+(n[0]-o[0])*k,o[1]+(n[1]-o[1])*k]:n;
-  let algo=false;
-  if(mejor){P=suave(P,N([mejor.cx,mejor.cy]),.35);P.w=mejor.w/AW;algo=true}
-  if(par&&par.length===2){L1=suave(L1,N([par[0].cx,par[0].cy]),.35);L2=suave(L2,N([par[1].cx,par[1].cy]),.35);algo=true}
-  else if(mejor&&!par){ // sin luces rojas: las suponemos a los lados de la matrícula
-    const w=mejor.w*1.6;L1=suave(L1,N([mejor.cx-w,mejor.cy-mejor.h*1.5]),.2);L2=suave(L2,N([mejor.cx+w,mejor.cy-mejor.h*1.5]),.2)}
-  if(algo)vistoT=performance.now();
-  if(performance.now()-vistoT>1500){L1=L2=P=null}
-  msg.textContent=P||L1?'🎶 ¡Coche encontrado! Pon música':'🔎 Buscando el coche… acércate a la matrícula';
+// ---------- análisis de una zona de la imagen ----------
+// devuelve matrículas candidatas y manchas rojas, en coordenadas 0..1 de la imagen entera
+function analiza(reg,anchoMax){
+  const W=fw(),H=fh();
+  const sx=Math.max(0,reg.x*W),sy=Math.max(0,reg.y*H),sw=Math.min(W-sx,reg.w*W),sh=Math.min(H-sy,reg.h*H);
+  if(sw<16||sh<8)return {placas:[],rojos:[]};
+  const k=Math.min(1,anchoMax/sw),aw=Math.max(24,Math.round(sw*k)),ah=Math.max(12,Math.round(sh*k));
+  a.width=aw;a.height=ah;ax.drawImage(fuente,sx,sy,sw,sh,0,0,aw,ah);
+  const px=ax.getImageData(0,0,aw,ah).data,N=aw*ah;
+  const gr=new Float32Array(N);let suma=0;
+  for(let i=0;i<N;i++){const r=px[i*4],g=px[i*4+1],b=px[i*4+2];gr[i]=.3*r+.59*g+.11*b;suma+=gr[i]}
+  const med=suma/N;
+  // máscaras: 1 = claro (fondo de matrícula), 2 = rojo (luces), 3 = azul (franja UE)
+  const m=new Uint8Array(N),umbral=Math.max(med+22,95);
+  for(let i=0;i<N;i++){const r=px[i*4],g=px[i*4+1],b=px[i*4+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+    if(r>110&&r>g*1.7&&r>b*1.5)m[i]=2;
+    else if(b>80&&b>r*1.45&&b>g*1.12)m[i]=3;
+    else if(gr[i]>umbral&&(mx-mn<60||(r>150&&g>130&&b<120&&r-g<60)))m[i]=1}   // blanco/gris claro o amarillo
+  const aNorm=(X,Y)=>[(sx+X/k)/W,(sy+Y/k)/H];
+  // --- matrículas: 1) se buscan CAJAS posibles de 3 maneras, 2) a cada caja se le cuentan las LETRAS
+  const cajas=[];
+  const caja=(b,de)=>{const asp=b.w/b.h;if(b.w>=12&&b.h>=4&&asp>=1.6&&asp<=8&&b.w<=aw*.7)cajas.push({x0:b.x0,y0:b.y0,x1:b.x1,y1:b.y1,w:b.w,h:b.h,de,lleno:b.n?b.n/(b.w*b.h):0})};
+  // manera A: zona clara (comparada con lo de alrededor)
+  for(const b of manchas(m,1,aw,ah,6))if(b.n/(b.w*b.h)>=.3)caja(b,'clara');
+  // manera B: zona blanca de verdad (por si la de alrededor también es clara, p. ej. un coche blanco)
+  const mb2=new Uint8Array(N);
+  for(let i=0;i<N;i++){const r=px[i*4],g=px[i*4+1],b=px[i*4+2];if(gr[i]>165&&Math.max(r,g,b)-Math.min(r,g,b)<40)mb2[i]=1}
+  for(const b of manchas(mb2,1,aw,ah,6))if(b.n/(b.w*b.h)>=.3)caja(b,'blanca');
+  // manera C: franja con muchos bordes verticales juntos (las letras)
+  let sg=0;const gx=new Float32Array(N);
+  for(let yy=0;yy<ah;yy++)for(let xx=1;xx<aw-1;xx++){const i=yy*aw+xx,g=Math.abs(gr[i+1]-gr[i-1]);gx[i]=g;sg+=g}
+  const ug=Math.max(35,sg/N*2.5),rad=Math.max(2,Math.round(aw/70)),e=new Uint8Array(N);
+  for(let yy=0;yy<ah;yy++){let ult=-1e9;
+    for(let xx=0;xx<aw;xx++)if(gx[yy*aw+xx]>ug){if(xx-ult<=rad*2)for(let z=ult+1;z<xx;z++)e[yy*aw+z]=4;e[yy*aw+xx]=4;ult=xx}}
+  for(const b of manchas(e,4,aw,ah,12))if(b.n/(b.w*b.h)>=.35){
+    const g=Math.max(1,Math.round(b.h*.25));                // la franja de letras: un poco más grande = la matrícula
+    caja({x0:Math.max(0,b.x0-g),y0:Math.max(0,b.y0-g),x1:Math.min(aw-1,b.x1+g),y1:Math.min(ah-1,b.y1+g),w:Math.min(aw-1,b.x1+g)-Math.max(0,b.x0-g)+1,h:Math.min(ah-1,b.y1+g)-Math.max(0,b.y0-g)+1},'letras')}
+  // cuenta las letras: manchas oscuras, altas y estrechas, alineadas, sobre fondo claro
+  function letras(b){
+    const x0=b.x0+Math.round(b.w*.03),x1=b.x1-Math.round(b.w*.02),y0=b.y0+Math.round(b.h*.08),y1=b.y1-Math.round(b.h*.08);
+    const w=x1-x0+1,h=y1-y0+1;if(w<10||h<4)return {n:0};
+    let s=0;for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++)s+=gr[yy*aw+xx];
+    const media=s/(w*h);if(media<60)return {n:0};
+    const mm=new Uint8Array(w*h);let claros=0;
+    for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++){const gv=gr[yy*aw+xx];if(gv<media*.72)mm[(yy-y0)*w+(xx-x0)]=5;else if(gv>media*.95)claros++}
+    const ls=manchas(mm,5,w,h,2).filter(c=>c.h>=h*.38&&c.h<=h*.98&&c.w<=w*.45&&c.x0>0&&c.x1<w-1);
+    if(ls.length<2)return {n:ls.length};
+    const cy=ls.reduce((s,c)=>s+c.cy,0)/ls.length,hm=ls.reduce((s,c)=>s+c.h,0)/ls.length;
+    // si las letras salen pegadas (foto pequeña o borrosa), una mancha ancha cuenta como varias letras
+    const n=ls.filter(c=>Math.abs(c.cy-cy)<h*.2&&Math.abs(c.h-hm)<hm*.35).reduce((s,c)=>s+Math.max(1,Math.round(c.w/(c.h*.62))),0);
+    return {n,cla:claros/(w*h)};
+  }
+  const cand=[];
+  for(const b of cajas){
+    const L=letras(b),asp0=b.w/b.h;
+    // sin letras que se puedan leer (lejos, borrosa…): vale si es un rectángulo claro con forma de matrícula, en un coche
+    const lisa=reg.coche&&b.de!=='letras'&&b.lleno>=.78&&asp0>=3&&asp0<=6;
+    if(!lisa&&(L.n<4||L.n>12||L.cla<.3))continue;
+    let azul=0;for(let yy=b.y0;yy<=b.y1;yy++)for(let xx=Math.max(0,b.x0-Math.ceil(b.w*.12));xx<=b.x0+Math.ceil(b.w*.12);xx++)if(m[yy*aw+xx]===3)azul++;
+    const asp=b.w/b.h,forma=Math.max(.3,1-Math.abs(asp-4.5)/5);
+    const s=(L.n>=4?Math.min(L.n,8)*10:25)*forma+(azul>2?25:0);
+    const [X0,Y0]=aNorm(b.x0,b.y0),[X1,Y1]=aNorm(b.x1+1,b.y1+1);
+    cand.push({x:(X0+X1)/2,y:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0,s,azul:azul>2,letras:L.n,de:b.de});
+  }
+  // posición: en un coche visto por detrás, la matrícula está abajo y más o menos en el centro
+  if(reg.coche){const o=reg.coche;cand.forEach(p=>{const ry=(p.y-o.y)/o.h,rx=(p.x-o.x)/o.w,rw=p.w/o.w;
+    p.s*=(ry>.5?1.3:ry>.35?.7:.3)*(Math.abs(rx-.5)<.3?1.3:.7)*(rw>=.08&&rw<=.45?1:.1)})}
+  else cand.forEach(p=>{if(p.w<.025)p.s*=.1});
+  // la misma matrícula encontrada varias veces: se queda la mejor (y vale un poco más)
+  cand.sort((p,q)=>q.s-p.s);
+  for(let i=0;i<cand.length;i++)for(let j=cand.length-1;j>i;j--)if(Math.hypot(cand[i].x-cand[j].x,cand[i].y-cand[j].y)<Math.max(cand[i].w,cand[j].w)*.6){cand[i].s+=5;cand.splice(j,1)}
+  cand.sort((p,q)=>q.s-p.s);
+  // --- luces rojas
+  const rojos=manchas(m,2,aw,ah,5).map(b=>{const [X,Y]=aNorm(b.cx+.5,b.cy+.5);return {x:X,y:Y,n:b.n/(k*k)/(W*H)*1e4}});
+  return {placas:cand.slice(0,3),rojos};
 }
+function manchas(m,t,aw,ah,min){ // grupos de píxeles juntos del mismo tipo
+  const N=aw*ah,vis=new Uint8Array(N),out=[],pila=[];
+  for(let i=0;i<N;i++){if(m[i]!==t||vis[i])continue;
+    let n=0,x0=aw,x1=0,y0=ah,y1=0,sx=0,sy=0;pila.push(i);vis[i]=1;
+    while(pila.length){const q=pila.pop(),px=q%aw,py=(q/aw)|0;n++;sx+=px;sy+=py;
+      if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+      if(px>0&&!vis[q-1]&&m[q-1]===t){vis[q-1]=1;pila.push(q-1)}
+      if(px<aw-1&&!vis[q+1]&&m[q+1]===t){vis[q+1]=1;pila.push(q+1)}
+      if(py>0&&!vis[q-aw]&&m[q-aw]===t){vis[q-aw]=1;pila.push(q-aw)}
+      if(py<ah-1&&!vis[q+aw]&&m[q+aw]===t){vis[q+aw]=1;pila.push(q+aw)}}
+    if(n>=min)out.push({n,x0,x1,y0,y1,cx:sx/n,cy:sy/n,w:x1-x0+1,h:y1-y0+1})}
+  return out}
+
+// ---------- seguir las matrículas entre fotogramas ----------
+function sigue(nuevas,ahora){
+  for(const p of nuevas){
+    let mejor=null,dm=1e9;
+    for(const q of placas){const d=Math.hypot(p.x-q.x,p.y-q.y);if(d<Math.max(q.w,p.w)*1.2&&d<dm){dm=d;mejor=q}}
+    if(mejor){const k=.45;mejor.x+=(p.x-mejor.x)*k;mejor.y+=(p.y-mejor.y)*k;mejor.w+=(p.w-mejor.w)*k;mejor.h+=(p.h-mejor.h)*k;mejor.t=ahora;mejor.n=Math.min(mejor.n+1,10)}
+    else placas.push({x:p.x,y:p.y,w:p.w,h:p.h,t:ahora,n:1});
+  }
+  placas=placas.filter(q=>ahora-q.t<1500).slice(0,6);
+}
+
+function detecta(n){
+  const ahora=performance.now();vuelta++;
+  if(ahora-cochesT>1200)coches=[];
+  const regiones=coches.map(o=>({x:o.x-o.w*.05,y:o.y+o.h*.2,w:o.w*1.1,h:o.h*.85,coche:o}));  // parte de abajo del coche
+  // toda la imagen: siempre si no hay coches; si los hay, una de cada 4 veces (por si la IA no ve alguno)
+  if(!regiones.length||vuelta%4===0)regiones.push({x:0,y:0,w:1,h:1,toda:true});
+  let nuevas=[],rojosCoche=[];dbgCand=[];
+  regiones.forEach((r,i)=>{const z=analiza(r,r.toda?480:560);
+    // una matrícula vale si dentro de un coche, o en toda la imagen si es muy clara (o con franja azul)
+    // un coche visto por detrás tiene UNA matrícula: la mejor; en toda la imagen, solo las muy claras (o con franja azul)
+    z.placas.forEach((p,j)=>{if(r.toda?((p.letras>=6||p.azul&&p.letras>=4)&&p.s>20&&(!coches.length||dentroCoche(p))):j===0&&p.s>15)nuevas.push(p);dbgCand.push(p)});
+    if(i===0&&!r.toda||!coches.length&&r.toda)rojosCoche=z.rojos});
+  // la misma matrícula vista dos veces (coche + toda la imagen): quitar repetidas
+  nuevas=nuevas.filter((p,i)=>!nuevas.some((q,j)=>j<i&&Math.hypot(p.x-q.x,p.y-q.y)<Math.max(p.w,q.w)*.6));
+  sigue(nuevas,ahora);
+  // luces: dos manchas rojas a la misma altura, una a cada lado de la matrícula principal
+  const P=principal();
+  let par=null,ps=0;
+  for(let i=0;i<rojosCoche.length;i++)for(let j=i+1;j<rojosCoche.length;j++){
+    let A=rojosCoche[i],B=rojosCoche[j];if(A.x>B.x)[A,B]=[B,A];
+    const dx=B.x-A.x,dy=Math.abs(B.y-A.y);if(dx<.06||dy>.06)continue;
+    let s=(A.n+B.n)*Math.min(A.n,B.n)/Math.max(A.n,B.n)*(1-dy/.06);
+    if(P){if(A.x<P.x&&B.x>P.x&&Math.abs((A.x+B.x)/2-P.x)<dx*.35)s*=3;else s*=.3}
+    if(s>ps){ps=s;par=[A,B]}}
+  const suave=(o,p,k)=>o?[o[0]+(p[0]-o[0])*k,o[1]+(p[1]-o[1])*k]:p;
+  if(par){L1=suave(L1,[par[0].x,par[0].y],.35);L2=suave(L2,[par[1].x,par[1].y],.35);vistoLuces=ahora}
+  else if(P){const w=P.w*1.6;L1=suave(L1,[P.x-w,P.y-P.h*2.5],.2);L2=suave(L2,[P.x+w,P.y-P.h*2.5],.2);vistoLuces=ahora}
+  if(ahora-vistoLuces>1500)L1=L2=null;
+  msg.textContent=placas.length?'🎶 ¡Coche encontrado! Pon música':coches.length?'🚗 Veo el coche… acércate a la matrícula':'🔎 Buscando el coche…';
+}
+function dentroCoche(p){return coches.some(o=>p.x>o.x-o.w*.05&&p.x<o.x+o.w*1.05&&p.y>o.y&&p.y<o.y+o.h*1.1)}
+function principal(){let m=null;for(const q of placas)if(q.n>=2&&(!m||q.w>m.w))m=q;return m||placas[0]||null}
 
 // ---------- música del micrófono ----------
 function oye(n){
@@ -148,9 +257,10 @@ function oye(n){
 function luz(X,Y,r,color,on){const g=x.createRadialGradient(X,Y,0,X,Y,r);
   g.addColorStop(0,'#fff');g.addColorStop(.15,color);g.addColorStop(.5,color+'88');g.addColorStop(1,'transparent');
   x.globalAlpha=.2+.8*on;x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.globalAlpha=1}
-function cara(X,Y,w,abre,t){const h=w*.42,r=h;
+function cara(X,Y,w,h,abre,t){                      // tapa una caja de w×h (como mínimo)
+  h=Math.max(h,w*.42);const r=w*.42;
   x.fillStyle='#ffd21f';x.strokeStyle='#111';x.lineWidth=Math.max(2,w*.03);
-  x.beginPath();x.roundRect(X-w/2,Y-h/2,w,h,h*.35);x.fill();x.stroke();
+  x.beginPath();x.roundRect(X-w/2,Y-h/2,w,h,Math.min(h,w)*.35);x.fill();x.stroke();
   const parp=(t%3200)<140;x.fillStyle='#111';
   for(const s of[-1,1]){const ex=X+s*w*.25,ey=Y-h*.12;
     if(parp)x.fillRect(ex-r*.22,ey-r*.03,r*.44,r*.07);
@@ -161,22 +271,27 @@ function cara(X,Y,w,abre,t){const h=w*.42,r=h;
 let ultimoAnalisis=0;
 function bucle(n){
   x.clearRect(0,0,c.width,c.height);
-  if(fuente&&(fuente.videoWidth||fuente.naturalWidth)){
+  if(fuente&&fw()){
     const d=dims();x.drawImage(fuente,d.ox,d.oy,d.w*d.s,d.h*d.s);
-    if(!manual&&n-ultimoAnalisis>66){ultimoAnalisis=n;detecta()}
+    if(!manual){pasaIA(n);if(n-ultimoAnalisis>70){ultimoAnalisis=n;detecta(n)}}
     oye(n);golpe*=.88;
-    const tam=d.w*d.s*.12;
+    const tamL=d.w*d.s*.12;
     const color=i=>colIdx===COL.length?COL[(nGolpes+i)%COL.length]:COL[colIdx];
     [L1,L2].forEach((p,i)=>{if(!p)return;const[X,Y]=aPant(p,d);
-      const on=Math.max(golpe*((nGolpes+i)%2?1:.6),nivel*.6);luz(X,Y,tam*(1+golpe*.5),color(i),on)});
-    if(P){const[X,Y]=aPant(P,d);const w=Math.max(tam*1.6,(P.w||.15)*d.w*d.s*1.25);cara(X,Y,w,Math.max(golpe,nivel),n)}
-    if(debug&&cajas){const sx=d.w*d.s/AW,sy=d.h*d.s/AH;x.lineWidth=3;
-      const caja=(b,col)=>{x.strokeStyle=col;x.strokeRect(d.ox+b.x0*sx,d.oy+b.y0*sy,b.w*sx,b.h*sy)};
-      cajas.rojos.forEach(b=>caja(b,'#f44'));cajas.blancos.forEach(b=>caja(b,'#fff6'));
-      if(cajas.mejor)caja(cajas.mejor,'#0f0')}
+      const on=Math.max(golpe*((nGolpes+i)%2?1:.6),nivel*.6);luz(X,Y,tamL*(1+golpe*.5),color(i),on)});
+    // TODAS las matrículas quedan tapadas (también las de otros coches)
+    const lista=manual?(manualP?[manualP]:[]):placas.filter(q=>q.n>=2);   // vista 2 veces seguidas: así no tapa cosas al azar
+    lista.forEach(q=>{const[X,Y]=aPant([q.x,q.y],d);const w=Math.max(q.w*d.w*d.s*1.3,18),h=q.h*d.h*d.s*1.6;
+      cara(X,Y,w,h,Math.max(golpe,nivel),n)});
+    if(debug){const S=(b,col)=>{x.strokeStyle=col;x.lineWidth=3;const[X,Y]=aPant([b.x,b.y],d);x.strokeRect(X,Y,b.w*d.w*d.s,b.h*d.h*d.s)};
+      coches.forEach(o=>S(o,'#3080ff'));
+      dbgCand.forEach(p=>S({x:p.x-p.w/2,y:p.y-p.h/2,w:p.w,h:p.h},'#0f0'))}
   }
   requestAnimationFrame(bucle)}
 requestAnimationFrame(bucle);
+window.cocheQueBaila={usarImagen,estado:()=>({placas,coches,ia:!!modelo}),   // para probarlo
+  probar:async im=>{usarImagen(im);if(modelo){ultimaIA=-1e9;iaOcupada=false;pasaIA(1e12);while(iaOcupada)await new Promise(r=>setTimeout(r,30))}
+    for(let i=0;i<4;i++)detecta(0);return {placas:placas.map(p=>({...p})),coches:coches.slice()}}};
 }
 </script>
 </body></html>
