@@ -6,6 +6,7 @@
 <title>Respondedor IA - Lumimarc Shows</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
 <style>
   :root { --bg:#0f1220; --card:#1a1f35; --txt:#eef1ff; --sub:#9aa3c7; --ac:#4f8cff; --ok:#2ecc71; --warn:#ff4d5e; --am:#ffb84d; }
   * { box-sizing: border-box; }
@@ -43,7 +44,7 @@
 <body>
 <header>
   <div style="font-size:30px">📞🤖</div>
-  <div><h1>Respondedor IA</h1><span>Lumimarc Shows · el asistente que hace tus pedidos por teléfono · v3</span></div>
+  <div><h1>Respondedor IA</h1><span>Lumimarc Shows · el asistente que hace tus pedidos por teléfono · v4 ⚡</span></div>
   <a href="/" style="margin-left:auto;color:#fff;font-weight:700;text-decoration:none;background:#0003;padding:8px 12px;border-radius:10px">🏠 Panel</a>
 </header>
 
@@ -99,6 +100,9 @@
       <div><label>Volumen</label><div class="rango"><input type="range" id="volumen" min="0" max="1" step="0.05" value="1"><span id="volTxt"></span></div></div>
       <div><label>Velocidad</label><div class="rango"><input type="range" id="velocidad" min="0.7" max="1.4" step="0.05" value="1"><span id="velTxt"></span></div></div>
     </div>
+    <label>Espera en silencio antes de contestar</label>
+    <div class="rango"><input type="range" id="espera" min="0.3" max="2" step="0.1" value="0.7"><span id="esperaTxt"></span></div>
+    <div class="nota">Menos = contesta más rápido. Si la IA corta al bar a media frase, súbelo un poco.</div>
     <button class="gris" id="probarVoz" style="margin-top:10px;width:100%">🔈 Probar voz</button>
   </div>
 
@@ -156,7 +160,7 @@
 
 <script>
 // ===================== GUARDAR / CARGAR AJUSTES =====================
-const CAMPOS = ['bar','pedido','nombre','direccion','telefono','hora','pago','normas','amable','idioma','volumen','velocidad','clave','modelo','motor'];
+const CAMPOS = ['espera','bar','pedido','nombre','direccion','telefono','hora','pago','normas','amable','idioma','volumen','velocidad','clave','modelo','motor'];
 const $ = id => document.getElementById(id);
 const LS = 'respondedorIA_v1';
 function claveGemini() { let k = $('clave').value.trim(); if (!k) { try { k = (localStorage.getItem('otto_api') || '').trim(); } catch (e) {} } return k; }
@@ -172,6 +176,7 @@ function textosRangos() {
   $('amableTxt').textContent = AMABLE[$('amable').value];
   $('volTxt').textContent = Math.round($('volumen').value * 100) + '%';
   $('velTxt').textContent = (+$('velocidad').value).toFixed(2) + 'x';
+  $('esperaTxt').textContent = (+$('espera').value).toFixed(1) + ' s';
 }
 textosRangos();
 
@@ -217,29 +222,106 @@ function callar() {
   speechSynthesis.cancel();
   if (audioActual) { audioActual.pause(); audioActual = null; }
   if (finActual) { const f = finActual; finActual = null; f(); }
+  hablando = false;
   ponEstado('🔇 Callada. ' + (enLlamada && !pausado ? 'Sigue escuchando.' : ''));
+  if (enLlamada && !pausado) setTimeout(escuchar, 150);
 }
 $('callar').onclick = callar;
 document.addEventListener('keydown', e => { if (e.key === 'Escape') callar(); });
 
+// Piper rápido: la librería normal vuelve a cargar la voz (60 MB) en CADA frase. Aquí se carga una vez y se queda lista.
+const PIPER_HF = 'https://huggingface.co/diffusionstudio/piper-voices/resolve/main';
+const PIPER_WASM = 'https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize';
+let ortP = null, fonP = null; const sesiones = {};
+async function leeOPFS(url) {
+  try { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('piper', { create: true }); const f = await (await d.getFileHandle(url.split('/').pop())).getFile(); return f.size ? f : null; } catch (e) { return null; }
+}
+function sesionPiper(voz) {
+  if (!sesiones[voz]) sesiones[voz] = (async () => {
+    const lib = await piper(), url = PIPER_HF + '/' + lib.PATH_MAP[voz];
+    let onnx = await leeOPFS(url), json = await leeOPFS(url + '.json');
+    if (!onnx || !json) {   // primera vez: la librería la descarga y la guarda en el navegador
+      await lib.predict({ text: 'hola', voiceId: voz }, pr => { if (pr && pr.total && pr.loaded < pr.total) ponEstado('⬇️ Descargando la voz... ' + Math.round(pr.loaded / pr.total * 100) + ' %'); });
+      onnx = await leeOPFS(url); json = await leeOPFS(url + '.json');
+      if (!onnx || !json) throw new Error('no se pudo guardar la voz');
+    }
+    ortP = ortP || import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/+esm');
+    const ort = await ortP;
+    ort.env.allowLocalModels = false; ort.env.wasm.numThreads = navigator.hardwareConcurrency; ort.env.wasm.wasmPaths = lib.ONNX_BASE;
+    const cfg = JSON.parse(await json.text());
+    const ses = await ort.InferenceSession.create(await onnx.arrayBuffer());
+    return { ort, cfg, ses };
+  })().catch(e => { delete sesiones[voz]; throw e; });
+  return sesiones[voz];
+}
+// El traductor de letras a sonidos se crea UNA vez y se reutiliza (6 ms por frase en vez de ~190 ms)
+let fonMod = null, fonRes = null, fonCola = Promise.resolve();
+function crearFon(conPrint) {
+  fonP = fonP || import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js/+esm');
+  return fonP.then(h => h.createPiperPhonemize({
+    print: conPrint, printErr: () => {},
+    locateFile: l => l.endsWith('.wasm') ? PIPER_WASM + '.wasm' : l.endsWith('.data') ? PIPER_WASM + '.data' : l
+  }));
+}
+function fonemas(texto, vozEspeak) {
+  const args = ['-l', vozEspeak, '--input', JSON.stringify([{ text: texto.trim() }]), '--espeak_data', '/espeak-ng-data'];
+  const una = async () => {
+    try {
+      if (!fonMod) fonMod = crearFon(l => { if (fonRes) { const r = fonRes; fonRes = null; r(JSON.parse(l).phoneme_ids); } });
+      const mod = await fonMod;
+      const ids = await new Promise(r => { fonRes = r; mod.callMain(args); setTimeout(() => { if (fonRes === r) { fonRes = null; r(null); } }, 1500); });
+      if (ids) return ids;
+    } catch (e) {}
+    fonMod = null;   // si falla, uno nuevo solo para esta frase (como hace la librería)
+    return new Promise(async (res, rej) => { try { (await crearFon(l => res(JSON.parse(l).phoneme_ids))).callMain(args); } catch (e) { rej(e); } });
+  };
+  const p = fonCola.then(una, una); fonCola = p.catch(() => {}); return p;
+}
+function wavDe(datos, rate) {
+  const n = datos.length, v = new DataView(new ArrayBuffer(44 + n * 2));
+  [[0, 1179011410], [4, 36 + n * 2], [8, 1163280727], [12, 544501094], [16, 16], [24, rate], [28, rate * 2], [36, 1635017060], [40, n * 2]].forEach(x => v.setUint32(x[0], x[1], true));
+  v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, datos[i])); v.setInt16(44 + i * 2, x * 32767 | 0, true); }
+  return new Blob([v.buffer], { type: 'audio/wav' });
+}
+async function wavPiper(texto, voz) {
+  const { ort, cfg, ses } = await sesionPiper(voz);
+  const ids = await fonemas(texto, cfg.espeak.voice);
+  const feeds = { input: new ort.Tensor('int64', ids, [1, ids.length]), input_lengths: new ort.Tensor('int64', [ids.length]),
+    scales: new ort.Tensor('float32', [cfg.inference.noise_scale, cfg.inference.length_scale, cfg.inference.noise_w]) };
+  if (Object.keys(cfg.speaker_id_map || {}).length) feeds.sid = new ort.Tensor('int64', [0]);
+  const { output } = await ses.run(feeds);
+  return wavDe(output.data, cfg.audio.sample_rate);
+}
+// Precarga la voz Piper (para que la primera frase no tarde)
+function precargaPiper() { if ($('motor').value === 'piper' && $('vozPiper').value) sesionPiper($('vozPiper').value).then(x => fonemas('hola', x.cfg.espeak.voice)).catch(() => {}); }
+(async () => { const lib = await piper().catch(() => null); if (lib && $('motor').value === 'piper' && await leeOPFS(PIPER_HF + '/' + lib.PATH_MAP[$('vozPiper').value])) precargaPiper(); })();
+$('vozPiper').addEventListener('change', precargaPiper);
+
+function reproducir(wav) {
+  return new Promise(res => {
+    const a = new Audio(URL.createObjectURL(wav));
+    a.volume = +$('volumen').value; a.playbackRate = +$('velocidad').value;
+    audioActual = a; finActual = res; ponEstado('🗣️ La IA está hablando... (Esc para callar)');
+    a.onended = a.onerror = () => { audioActual = null; finActual = null; res(); };
+    a.play().catch(() => res());
+  });
+}
 async function decirPiper(texto) {
   const mio = ++turno;
-  pararEscucha(); hablando = true; ponEstado('⏳ Preparando la voz...');
-  const fin = () => { hablando = false; setTimeout(() => { if (enLlamada && !pausado) escuchar(); }, 350); };
+  pararEscucha(); hablando = true;
+  const fin = () => { if (mio !== turno) return; hablando = false; setTimeout(() => { if (enLlamada && !pausado && !hablando) escuchar(); }, 150); };
   try {
-    const tts = await piper();
-    const wav = await tts.predict({ text: texto, voiceId: $('vozPiper').value }, pr => {
-      if (pr && pr.total && pr.loaded < pr.total) ponEstado('⬇️ Descargando la voz... ' + Math.round(pr.loaded / pr.total * 100) + ' %');
-    });
-    if (mio !== turno) { fin(); return; }                 // la han callado mientras se preparaba
-    await new Promise(res => {
-      const a = new Audio(URL.createObjectURL(wav));
-      a.volume = +$('volumen').value; a.playbackRate = +$('velocidad').value;
-      audioActual = a; finActual = res; ponEstado('🗣️ La IA está hablando... (Esc para callar)');
-      a.onended = a.onerror = () => { audioActual = null; finActual = null; res(); };
-      a.play().catch(() => res());
-    });
+    const voz = $('vozPiper').value;
+    if (!sesiones[voz]) ponEstado('⏳ Preparando la voz...');
+    // frase a frase: mientras suena una, se prepara la siguiente
+    const frases = (texto.match(/[^.!?…]+[.!?…]+["»”)]*\s*|[^.!?…]+$/g) || [texto]).map(f => f.trim()).filter(Boolean);
+    let cadena = Promise.resolve();
+    const wavs = frases.map(f => (cadena = cadena.then(() => wavPiper(f, voz))));
+    wavs.forEach(w => w.catch(() => {}));
+    for (const w of wavs) { const wav = await w; if (mio !== turno) return; await reproducir(wav); if (mio !== turno) return; }
   } catch (e) {
+    if (mio !== turno) return;
     aviso('Piper no funciona (' + (e.message || e) + '). Uso la voz del ordenador.', 'info');
     hablando = false; return decirOrdenador(texto);
   }
@@ -262,7 +344,7 @@ function decirOrdenador(texto) {
     if (v) u.voice = v;
     u.lang = $('idioma').value; u.volume = +$('volumen').value; u.rate = +$('velocidad').value;
     hablando = true; ponEstado('🗣️ La IA está hablando...');
-    u.onend = u.onerror = () => { hablando = false; setTimeout(() => { if (enLlamada && !pausado) escuchar(); res(); }, 350); };
+    u.onend = u.onerror = () => { hablando = false; setTimeout(() => { if (enLlamada && !pausado) escuchar(); res(); }, 150); };
     speechSynthesis.speak(u);
   });
 }
@@ -313,8 +395,8 @@ Responde SOLO con JSON así:
 }
 
 // ---- Modelos de Gemini: si uno no va (503 mucha gente, 429 límite, 404 antiguo), se prueba el siguiente ----
-const MODELOS_BASE = ['gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
-const LSM = 'respondedorIA_modeloBueno';
+const MODELOS_BASE = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'];
+const LSM = 'respondedorIA_modeloRapido';   // v4: se vuelve a probar, empezando por el más rápido (lite)
 function leeBueno() { try { return localStorage.getItem(LSM) || ''; } catch (e) { return ''; } }
 function ponBueno(m) { try { localStorage.setItem(LSM, m); } catch (e) {} verModelo(); }
 function verModelo(extra) { const b = leeBueno(); $('modeloActivo').textContent = (b ? '🧠 Modelo de Gemini: ' + b : '🧠 Modelo de Gemini: se probará al iniciar la llamada') + (extra ? ' · ' + extra : ''); }
@@ -331,30 +413,45 @@ async function modelosAProbar(clave) {
           .map(m => m.name.replace('models/', ''))
           .filter(n => /flash/.test(n) && !/tts|image|live|audio|embed/.test(n))
           .sort((a, b) => (/preview|exp/.test(a) - /preview|exp/.test(b)) || b.localeCompare(a, undefined, { numeric: true }));
+        // solo los que existen de verdad en esta cuenta (y los alias -latest)
+        if (listaApi.length) { const hay = new Set(j.models.map(m => m.name.replace('models/', ''))); MODELOS_BASE.splice(0, MODELOS_BASE.length, ...MODELOS_BASE.filter(m => /latest/.test(m) || hay.has(m))); }
       }
     } catch (e) {}
   }
-  return [...new Set([leeBueno(), $('modelo').value.trim(), ...MODELOS_BASE.slice(0, 2), ...listaApi, ...MODELOS_BASE.slice(2)].filter(Boolean))];   // primero los nuevos
+  return [...new Set([leeBueno(), MODELOS_BASE[0], $('modelo').value.trim(), MODELOS_BASE[1], ...listaApi.filter(n => /lite/.test(n)), ...listaApi, ...MODELOS_BASE.slice(2)].filter(Boolean))];   // primero los rápidos (lite) y los nuevos
 }
 function porQue(st) { return st === 503 ? 'hay demasiada gente usándolo' : st === 429 ? 'límite gratis gastado' : st === 404 ? 'es antiguo o no existe' : 'error ' + st; }
-// Pregunta a Gemini probando modelos hasta que uno conteste. Devuelve el texto.
-async function geminiTexto(system, contents, json) {
+const ESQUEMA = { type: 'OBJECT', properties: { decir: { type: 'STRING' }, estado: { type: 'STRING', enum: ['en_curso', 'esperando_a_marc', 'terminado'] }, peligro: { type: 'BOOLEAN' }, pregunta_para_marc: { type: 'STRING' }, resumen: { type: 'STRING' } },
+  required: ['decir', 'estado'], propertyOrdering: ['decir', 'estado', 'peligro', 'pregunta_para_marc', 'resumen'] };
+// Pregunta a Gemini probando modelos hasta que uno conteste. La respuesta llega EN DIRECTO (trozo a trozo): alTexto(lo que lleva).
+async function geminiTexto(system, contents, json, alTexto) {
   const clave = claveGemini();
   if (!clave) throw new Error('Falta la clave de Gemini (Ajustes de adulto).');
   const lista = await modelosAProbar(clave), fallos = [];
+  const extras = json ? [{ responseSchema: ESQUEMA, thinkingConfig: { thinkingBudget: 0 } }, { responseSchema: ESQUEMA }, {}] : [{ thinkingConfig: { thinkingBudget: 0 } }, {}];
   for (const m of lista) {
-    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':generateContent';
-    const cuerpo = (conPensar) => JSON.stringify(Object.assign(system ? { systemInstruction: { parts: [{ text: system }] } } : {}, {
-      contents, generationConfig: Object.assign(json ? { responseMimeType: 'application/json' } : {}, { temperature: 0.4 }, conPensar ? { thinkingConfig: { thinkingBudget: 0 } } : {})
+    const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(m) + ':streamGenerateContent?alt=sse';
+    const cuerpo = (ex) => JSON.stringify(Object.assign(system ? { systemInstruction: { parts: [{ text: system }] } } : {}, {
+      contents, generationConfig: Object.assign(json ? { responseMimeType: 'application/json' } : {}, { temperature: 0.4, maxOutputTokens: 400 }, ex)
     }));
     let r;
     try {
-      r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(true) });
-      if (r.status === 400) r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(false) });
+      for (const ex of extras) { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave }, body: cuerpo(ex) }); if (r.status !== 400) break; const t = await r.clone().text(); if (/API key|API_KEY|api_key/.test(t)) break; }
     } catch (e) { fallos.push(m + ': sin internet'); continue; }
     if (r.ok) {
-      const j = await r.json();
-      const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+      let txt = '';
+      try {
+        const lector = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const { done, value } = await lector.read(); if (done) break;
+          buf += dec.decode(value, { stream: true }); let k;
+          while ((k = buf.indexOf('\n')) >= 0) {
+            const linea = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+            if (!linea.startsWith('data:')) continue;
+            try { const j = JSON.parse(linea.slice(5)); txt += (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join(''); if (alTexto) alTexto(txt); } catch (e) {}
+          }
+        }
+      } catch (e) { if (!txt) { fallos.push(m + ': se cortó'); continue; } }
       if (!txt) { fallos.push(m + ': respuesta vacía'); continue; }
       if (m !== leeBueno()) { if (leeBueno()) aviso('🔄 El modelo ' + leeBueno() + ' no va ahora. Uso ' + m + ' (se queda para la próxima vez).', 'info'); ponBueno(m); }
       return txt;
@@ -377,13 +474,27 @@ $('probarModelos').onclick = async () => {
   catch (e) { aviso('Error: ' + e.message, 'info'); ponEstado('⚠️ Gemini no funciona ahora.'); }
 };
 
-async function llamarGemini() {
-  const txt = await geminiTexto(instrucciones(), historial, true);
+// alDecir(frase): se llama EN CUANTO la frase que hay que decir está completa (sin esperar al resto)
+async function llamarGemini(alDecir) {
+  let dicha = false;
+  const txt = await geminiTexto(instrucciones(), historial, true, parcial => {
+    if (dicha || !alDecir) return;
+    const m = parcial.match(/"decir"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if (m) { dicha = true; try { alDecir(JSON.parse('"' + m[1] + '"')); } catch (e) {} }
+  });
   historial.push({ role: 'model', parts: [{ text: txt }] });
   try { return JSON.parse(txt.replace(/^```json|```$/g, '').trim()); } catch (e) { return { decir: '', estado: 'esperando_a_marc', pregunta_para_marc: 'La IA no ha respondido bien. Contesta tú.' }; }
 }
+// Nada de amenazas ni denuncias: si la IA lo dice, se cambia por una frase educada
+function sinAmenazas(d) {
+  if (d && /denunci|polic[ií]|abogad|advocat|juzgad|jutjat|amenaz|amena[cç]|demand/i.test(d)) {
+    aviso('La IA iba a decir algo no permitido (amenaza o denuncia). Se ha cambiado por una frase educada.', 'info');
+    return $('idioma').value === 'ca-ES' ? 'D\'acord, cap problema. Seguim amb la comanda.' : 'De acuerdo, no pasa nada. Seguimos con el pedido.';
+  }
+  return d;
+}
 
-let ocupado = false;
+let ocupado = false, pendiente = '';
 async function ellosDicen(texto) {
   if (!texto.trim()) return;
   burbuja('🍽️ ' + texto, 'ellos');
@@ -399,44 +510,58 @@ async function ellosDicen(texto) {
   }
   if (pausado) return;
   ocupado = true; ponEstado('🤔 Pensando...');
+  const t0 = performance.now();
+  let dicho = null, hablaP = Promise.resolve();
+  const empezar = d => {
+    if (dicho !== null || !d) return;
+    dicho = sinAmenazas(d);
+    verModelo('⚡ contestó en ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s');
+    burbuja('🤖 ' + dicho, 'ia'); hablaP = decir(dicho);
+  };
   try {
-    const r = await llamarGemini();
+    const r = await llamarGemini(empezar);
     if (r.peligro) { burbuja('🚨 Pregunta personal: la IA no la contesta', 'alerta'); aviso('🚨 PREGUNTA PERSONAL: "' + texto + '". La IA no la contesta.'); }
-    // Nada de amenazas ni denuncias: si la IA lo dice, se cambia por una frase educada
-    if (r.decir && /denunci|polic[ií]|abogad|advocat|juzgad|jutjat|amenaz|amena[cç]|demand/i.test(r.decir)) {
-      aviso('La IA iba a decir algo no permitido (amenaza o denuncia). Se ha cambiado por una frase educada.', 'info');
-      r.decir = $('idioma').value === 'ca-ES' ? 'D\'acord, cap problema. Seguim amb la comanda.' : 'De acuerdo, no pasa nada. Seguimos con el pedido.';
-    }
     if (r.pregunta_para_marc) { aviso('❓ Contesta tú: ' + r.pregunta_para_marc, 'info'); ponEstado('❓ Te toca: ' + r.pregunta_para_marc); }
     if (r.resumen) $('resumen').textContent = r.resumen;
-    if (r.decir) { burbuja('🤖 ' + r.decir, 'ia'); await decir(r.decir); }
+    if (dicho === null && r.decir) empezar(r.decir);
+    await hablaP;
     if (r.estado === 'terminado') { ponEstado('✅ Pedido terminado. Revisa el resumen y cuelga.'); }
     else if (!r.pregunta_para_marc) ponEstado('👂 Escuchando...');
   } catch (e) { aviso('Error: ' + e.message, 'info'); ponEstado('⚠️ Error. Puedes contestar tú escribiendo abajo.'); }
   ocupado = false;
+  if (enLlamada && !pausado && !hablando) escuchar();
+  if (pendiente) { const p2 = pendiente; pendiente = ''; ellosDicen(p2); }
 }
 
 // ===================== MICRÓFONO (escuchar al bar) =====================
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, enLlamada = false, pausado = false, trozo = '', temporizador = null;
+let rec = null, enLlamada = false, pausado = false, temporizador = null, usados = 0;
+function enviarOido(t) {
+  t = t.trim(); if (!t) return;
+  if (ocupado) { pendiente = (pendiente + ' ' + t).trim(); return; }
+  ellosDicen(t);
+}
 function escuchar() {
   if (!SR || $('modoPrueba').checked || hablando || !enLlamada) return;
   if (rec) return;
-  rec = new SR(); rec.lang = $('idioma').value; rec.continuous = true; rec.interimResults = true;
+  rec = new SR(); rec.lang = $('idioma').value; rec.continuous = true; rec.interimResults = true; usados = 0;
+  const yo = rec;
   rec.onresult = ev => {
-    let parcial = '';
-    for (let i = ev.resultIndex; i < ev.results.length; i++) {
-      if (ev.results[i].isFinal) trozo += ' ' + ev.results[i][0].transcript; else parcial += ev.results[i][0].transcript;
-    }
-    ponEstado('👂 Oigo: ' + (trozo + ' ' + parcial).trim().slice(-90));
+    if (rec !== yo) return;
+    let texto = '', todoFinal = true;
+    for (let i = usados; i < ev.results.length; i++) { texto += ev.results[i][0].transcript; if (!ev.results[i].isFinal) todoFinal = false; }
+    texto = texto.trim(); if (!texto) return;
+    ponEstado('👂 Oigo: ' + texto.slice(-90));
     clearTimeout(temporizador);
-    temporizador = setTimeout(() => { const t = trozo.trim(); trozo = ''; if (t && !ocupado) ellosDicen(t); }, 1300);
+    const hasta = ev.results.length;
+    // frase terminada → casi al momento; si aún no está terminada → cuando lleve "Espera" segundos sin cambiar
+    temporizador = setTimeout(() => { if (rec !== yo) return; usados = hasta; enviarOido(texto); }, todoFinal ? 120 : +$('espera').value * 1000);
   };
   rec.onerror = e => { if (e.error === 'not-allowed') aviso('El navegador no deja usar el micrófono. Dale permiso.', 'info'); };
-  rec.onend = () => { rec = null; if (enLlamada && !hablando && !pausado) setTimeout(escuchar, 200); };
+  rec.onend = () => { if (rec === yo) rec = null; if (enLlamada && !hablando && !pausado) setTimeout(escuchar, 100); };
   try { rec.start(); ponEstado('👂 Escuchando...'); } catch (e) { rec = null; }
 }
-function pararEscucha() { if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch (e) {} } }
+function pararEscucha() { clearTimeout(temporizador); if (rec) { const r = rec; rec = null; r.onend = null; try { r.abort(); } catch (e) {} } }
 
 // ===================== BOTONES =====================
 $('iniciar').onclick = async () => {
@@ -444,6 +569,7 @@ $('iniciar').onclick = async () => {
   if (!claveGemini()) return aviso('Falta la clave de Gemini: que un adulto la ponga en Ajustes de adulto.', 'info');
   if (!SR && !$('modoPrueba').checked) aviso('Este navegador no tiene reconocimiento de voz. Usa Chrome, o el modo prueba.', 'info');
   $('iniciar').disabled = true;
+  precargaPiper();
   try { await probarModelos(); }
   catch (e) { $('iniciar').disabled = false; aviso('Error: ' + e.message, 'info'); return ponEstado('⚠️ Gemini no funciona ahora. Espera un poco y vuelve a pulsar Iniciar llamada.'); }
   historial = []; $('chat').innerHTML = ''; $('resumen').textContent = '';
