@@ -282,6 +282,9 @@
     var kar = el("a", "btn oro lm-ancho", "🎛️ " + T("karaoke", "Control Karaoke"));
     kar.href = "/karaoke/control.html"; kar.target = "_blank"; kar.rel = "noopener"; c.appendChild(kar);
     c.appendChild(el("div", "lm-sub", "🎤 " + T("karaoke_info", "La gente se apunta en lumimarcshows.com/karaoke (QR). Desde el control abres la 📺 Pantalla Karaoke.")));
+    // 🚗 Coche que baila (en directo): cámara + micro del móvil, todo se queda en el móvil
+    var coche = el("a", "btn oro lm-ancho", "🚗 " + T("coche", "Coche que baila (en directo)"));
+    coche.href = "/coche-que-baila/"; coche.target = "_blank"; coche.rel = "noopener"; c.appendChild(coche);
     c.appendChild(el("div", "lm-sub", T("info_marc", "Tu versión con 📤 Publicar y 🌐 Editar web está en tu OneDrive privado. La música llega sola con OneDrive.")));
     // descargas de la versión de Marc (cifradas en la web; la clave solo la puede leer el administrador en Firestore)
     var cd = el("div", "lm-marc-desc");

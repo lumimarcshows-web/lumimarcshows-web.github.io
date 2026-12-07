@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coche que baila · en directo</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0d14;color:#fff;font-family:system-ui,sans-serif}
+video{display:none}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#msg{position:fixed;top:10px;left:10px;right:10px;text-align:center;font-size:clamp(16px,4.5vw,24px);font-weight:800;background:#000a;border-radius:14px;padding:8px 12px;pointer-events:none}
+.bar{position:fixed;bottom:10px;left:0;right:0;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:0 8px}
+.bar button,.bar label{font:800 15px/1 system-ui;background:#ffd21f;color:#111;border:0;border-radius:12px;padding:11px 12px;min-height:44px;cursor:pointer}
+.bar .s{background:#222;color:#fff}
+.bar .on{background:#30c060;color:#000}
+input{display:none}
+#vu{position:fixed;right:10px;top:60px;width:12px;height:120px;background:#222;border-radius:6px;overflow:hidden}
+#vu i{position:absolute;bottom:0;left:0;right:0;background:#ffd21f;height:0}
+</style></head><body>
+<video id="v" playsinline muted></video>
+<canvas id="c"></canvas>
+<div id="msg">▶ Pulsa EMPEZAR y apunta a la parte de atrás de un coche</div>
+<div id="vu"><i></i></div>
+<div class="bar">
+  <button id="go">▶ EMPEZAR</button>
+  <button class="s" id="cam">🔄 Cámara</button>
+  <button class="s" id="man">👆 Manual</button>
+  <button class="s" id="col">🎨 Color</button>
+  <button class="s" id="dbg">🔍 Ver lo que ve</button>
+  <label class="s" for="foto">📷 Probar con foto</label><input id="foto" type="file" accept="image/*">
+</div>
+<script>
+{
+// ===== Coche que baila EN DIRECTO — Lumimarc Shows =====
+// Todo pasa dentro del móvil: no se envía ninguna imagen ni sonido a ningún sitio.
+const v=document.getElementById('v'),c=document.getElementById('c'),x=c.getContext('2d');
+const msg=document.getElementById('msg'),vuBar=document.querySelector('#vu i');
+const AW=160,AH=120;                         // tamaño pequeño para analizar rápido
+const a=document.createElement('canvas');a.width=AW;a.height=AH;const ax=a.getContext('2d',{willReadFrequently:true});
+let fuente=null, frontal=false, stream=null;
+let manual=false, pasoManual=0, debug=false, colIdx=0;
+const COL=['#ff2a2a','#fff6c0','#3080ff','#30ff70','#ff40ff'];
+// posiciones suavizadas (en coordenadas del vídeo, 0..1)
+let L1=null,L2=null,P=null,vistoT=0;
+let nivel=0,media=0.02,golpe=0,ultimoGolpe=0,nGolpes=0;
+
+function tam(){c.width=innerWidth*devicePixelRatio;c.height=innerHeight*devicePixelRatio}
+addEventListener('resize',tam);tam();
+
+// ---------- cámara + micrófono ----------
+async function empezar(){
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:frontal?'user':'environment',width:{ideal:1280}},audio:true});
+    v.srcObject=new MediaStream(stream.getVideoTracks());await v.play();fuente=v;
+    if(!window._ac){const ac=new (window.AudioContext||window.webkitAudioContext)();window._ac=ac;
+      const src=ac.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+      const an=ac.createAnalyser();an.fftSize=1024;src.connect(an);window._an=an;window._buf=new Uint8Array(an.frequencyBinCount);}
+    msg.textContent='🔎 Buscando el coche… apunta a las luces y la matrícula';
+    document.getElementById('go').textContent='🎶 EN MARCHA';
+  }catch(e){msg.textContent='⚠ No me dejan usar la cámara/micro: '+e.name+'. Mira que la web sea https y dale permiso.'}
+}
+document.getElementById('go').onclick=empezar;
+document.getElementById('cam').onclick=()=>{frontal=!frontal;if(stream)empezar()};
+document.getElementById('col').onclick=()=>{colIdx=(colIdx+1)%(COL.length+1)};
+document.getElementById('dbg').onclick=e=>{debug=!debug;e.target.classList.toggle('on',debug)};
+document.getElementById('man').onclick=e=>{manual=!manual;pasoManual=0;e.target.classList.toggle('on',manual);
+  msg.textContent=manual?'👆 Toca la luz IZQUIERDA':'🔎 Modo automático'};
+document.getElementById('foto').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
+  im.onload=()=>{fuente=im;L1=L2=P=null;msg.textContent='📷 Foto cargada: buscando…'};im.src=URL.createObjectURL(f)};
+
+// ---------- dónde se dibuja el vídeo en pantalla (modo "cover") ----------
+function dims(){const w=fuente.videoWidth||fuente.naturalWidth||fuente.width,h=fuente.videoHeight||fuente.naturalHeight||fuente.height;
+  const s=Math.max(c.width/w,c.height/h);return {w,h,s,ox:(c.width-w*s)/2,oy:(c.height-h*s)/2}}
+const aPant=(p,d)=>[d.ox+p[0]*d.w*d.s,d.oy+p[1]*d.h*d.s];
+
+c.addEventListener('pointerdown',e=>{if(!manual||!fuente)return;const d=dims();
+  const p=[((e.clientX*devicePixelRatio)-d.ox)/(d.w*d.s),((e.clientY*devicePixelRatio)-d.oy)/(d.h*d.s)];
+  if(pasoManual===0)L1=p;else if(pasoManual===1)L2=p;else P=p;
+  pasoManual=(pasoManual+1)%3;msg.textContent=['👆 Toca la luz IZQUIERDA','👆 Toca la luz DERECHA','👆 Toca la MATRÍCULA'][pasoManual]});
+
+// ---------- detector por colores ----------
+// rojo = luces traseras · blanco/amarillo = matrícula · azul = franja de Europa
+function tipo(r,g,b){
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(r>110&&r>g*1.7&&r>b*1.5)return 1;                         // rojo
+  if(mn>150&&mx-mn<45)return 2;                                 // blanco
+  if(r>170&&g>150&&b<110&&r-g<50)return 2;                      // matrícula amarilla
+  if(b>90&&b>r*1.5&&b>g*1.15)return 3;                          // azul
+  return 0}
+function manchas(m,t){ // grupos de píxeles juntos del mismo tipo
+  const vis=new Uint8Array(AW*AH),out=[],pila=[];
+  for(let i=0;i<AW*AH;i++){if(m[i]!==t||vis[i])continue;
+    let n=0,x0=AW,x1=0,y0=AH,y1=0,sx=0,sy=0;pila.push(i);vis[i]=1;
+    while(pila.length){const k=pila.pop(),px=k%AW,py=(k/AW)|0;n++;sx+=px;sy+=py;
+      if(px<x0)x0=px;if(px>x1)x1=px;if(py<y0)y0=py;if(py>y1)y1=py;
+      for(const q of[k-1,k+1,k-AW,k+AW]){if(q<0||q>=AW*AH||vis[q]||m[q]!==t)continue;
+        if((q===k-1&&px===0)||(q===k+1&&px===AW-1))continue;vis[q]=1;pila.push(q)}}
+    if(n>=4)out.push({n,x0,x1,y0,y1,cx:sx/n,cy:sy/n,w:x1-x0+1,h:y1-y0+1})}
+  return out}
+let cajas=null;
+function detecta(){
+  const d=dims();
+  // recorta igual que se ve en pantalla para analizar solo lo visible
+  ax.drawImage(fuente,0,0,AW,AH);
+  const px=ax.getImageData(0,0,AW,AH).data,m=new Uint8Array(AW*AH);
+  for(let i=0;i<AW*AH;i++)m[i]=tipo(px[i*4],px[i*4+1],px[i*4+2]);
+  const rojos=manchas(m,1).filter(b=>b.n>=6),blancos=manchas(m,2);
+  // --- matrícula: rectángulo blanco alargado; si tiene azul a la izquierda, ¡premio!
+  let mejor=null,ms=0;
+  for(const b of blancos){const asp=b.w/b.h,llen=b.n/(b.w*b.h);
+    if(asp<1.8||asp>7||b.w<8||llen<0.35)continue;
+    let azul=0;for(let yy=b.y0;yy<=b.y1;yy++)for(let xx=Math.max(0,b.x0-4);xx<=b.x0+Math.ceil(b.w*.15);xx++)if(m[yy*AW+xx]===3)azul++;
+    let s=b.n*llen*(1-Math.abs(asp-4.5)/6)+azul*8;
+    if(rojos.length>=2)s*=1.5;
+    if(s>ms){ms=s;mejor=b}}
+  // --- luces: dos manchas rojas grandes a la misma altura, una a cada lado
+  let par=null,ps=0;
+  for(let i=0;i<rojos.length;i++)for(let j=i+1;j<rojos.length;j++){
+    let A=rojos[i],B=rojos[j];if(A.cx>B.cx)[A,B]=[B,A];
+    const dx=B.cx-A.cx,dy=Math.abs(B.cy-A.cy);if(dx<AW*.12||dy>AW*.08)continue;
+    const tamParecido=Math.min(A.n,B.n)/Math.max(A.n,B.n);
+    let s=(A.n+B.n)*tamParecido*(1-dy/(AW*.08));
+    if(mejor){const mx=mejor.cx;if(A.cx<mx&&B.cx>mx)s*=2.5;else s*=.5}
+    if(s>ps){ps=s;par=[A,B]}}
+  if(!par&&rojos.length===1&&rojos[0].n>30)par=[rojos[0]];
+  cajas={rojos,blancos,mejor,par};
+  const N=p=>[p[0]/AW,p[1]/AH],suave=(o,n,k)=>o?[o[0]+(n[0]-o[0])*k,o[1]+(n[1]-o[1])*k]:n;
+  let algo=false;
+  if(mejor){P=suave(P,N([mejor.cx,mejor.cy]),.35);P.w=mejor.w/AW;algo=true}
+  if(par&&par.length===2){L1=suave(L1,N([par[0].cx,par[0].cy]),.35);L2=suave(L2,N([par[1].cx,par[1].cy]),.35);algo=true}
+  else if(mejor&&!par){ // sin luces rojas: las suponemos a los lados de la matrícula
+    const w=mejor.w*1.6;L1=suave(L1,N([mejor.cx-w,mejor.cy-mejor.h*1.5]),.2);L2=suave(L2,N([mejor.cx+w,mejor.cy-mejor.h*1.5]),.2)}
+  if(algo)vistoT=performance.now();
+  if(performance.now()-vistoT>1500){L1=L2=P=null}
+  msg.textContent=P||L1?'🎶 ¡Coche encontrado! Pon música':'🔎 Buscando el coche… acércate a la matrícula';
+}
+
+// ---------- música del micrófono ----------
+function oye(n){
+  if(!window._an)return;const an=window._an,b=window._buf;an.getByteFrequencyData(b);
+  let s=0;for(let i=1;i<12;i++)s+=b[i];nivel=s/11/255;      // graves (bombo)
+  media=media*.97+nivel*.03;
+  if(nivel>media*1.25&&nivel>.25&&n-ultimoGolpe>180){golpe=1;ultimoGolpe=n;nGolpes++}
+  vuBar.style.height=(nivel*100)+'%'}
+
+// ---------- dibujos ----------
+function luz(X,Y,r,color,on){const g=x.createRadialGradient(X,Y,0,X,Y,r);
+  g.addColorStop(0,'#fff');g.addColorStop(.15,color);g.addColorStop(.5,color+'88');g.addColorStop(1,'transparent');
+  x.globalAlpha=.2+.8*on;x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.globalAlpha=1}
+function cara(X,Y,w,abre,t){const h=w*.42,r=h;
+  x.fillStyle='#ffd21f';x.strokeStyle='#111';x.lineWidth=Math.max(2,w*.03);
+  x.beginPath();x.roundRect(X-w/2,Y-h/2,w,h,h*.35);x.fill();x.stroke();
+  const parp=(t%3200)<140;x.fillStyle='#111';
+  for(const s of[-1,1]){const ex=X+s*w*.25,ey=Y-h*.12;
+    if(parp)x.fillRect(ex-r*.22,ey-r*.03,r*.44,r*.07);
+    else{x.beginPath();x.ellipse(ex,ey,r*.16,r*.2,0,0,7);x.fill();x.fillStyle='#fff';
+      x.beginPath();x.arc(ex+r*.05,ey-r*.07,r*.06,0,7);x.fill();x.fillStyle='#111'}}
+  x.beginPath();x.ellipse(X,Y+h*.22,r*.35,r*(.06+.25*abre),0,0,7);x.fillStyle='#b3122a';x.fill();x.stroke()}
+
+let ultimoAnalisis=0;
+function bucle(n){
+  x.clearRect(0,0,c.width,c.height);
+  if(fuente&&(fuente.videoWidth||fuente.naturalWidth)){
+    const d=dims();x.drawImage(fuente,d.ox,d.oy,d.w*d.s,d.h*d.s);
+    if(!manual&&n-ultimoAnalisis>66){ultimoAnalisis=n;detecta()}
+    oye(n);golpe*=.88;
+    const tam=d.w*d.s*.12;
+    const color=i=>colIdx===COL.length?COL[(nGolpes+i)%COL.length]:COL[colIdx];
+    [L1,L2].forEach((p,i)=>{if(!p)return;const[X,Y]=aPant(p,d);
+      const on=Math.max(golpe*((nGolpes+i)%2?1:.6),nivel*.6);luz(X,Y,tam*(1+golpe*.5),color(i),on)});
+    if(P){const[X,Y]=aPant(P,d);const w=Math.max(tam*1.6,(P.w||.15)*d.w*d.s*1.25);cara(X,Y,w,Math.max(golpe,nivel),n)}
+    if(debug&&cajas){const sx=d.w*d.s/AW,sy=d.h*d.s/AH;x.lineWidth=3;
+      const caja=(b,col)=>{x.strokeStyle=col;x.strokeRect(d.ox+b.x0*sx,d.oy+b.y0*sy,b.w*sx,b.h*sy)};
+      cajas.rojos.forEach(b=>caja(b,'#f44'));cajas.blancos.forEach(b=>caja(b,'#fff6'));
+      if(cajas.mejor)caja(cajas.mejor,'#0f0')}
+  }
+  requestAnimationFrame(bucle)}
+requestAnimationFrame(bucle);
+}
+</script>
+</body></html>
