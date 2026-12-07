@@ -56,6 +56,7 @@
   // ---------- Bluetooth
   function enviar(txt) {
     if (!car) return Promise.resolve();
+    if (txt[0] === "B") ottoVoz = null;                 // v32: otra voz pisa la frase guardada del Timeline
     var datos = new TextEncoder().encode(txt + "\n");
     cola = cola.then(function () {
       var p = Promise.resolve();
@@ -67,7 +68,7 @@
     return cola;
   }
   // v17: manda bytes tal cual (la voz comprimida), lo más rápido que deja el Bluetooth
-  function enviarBin(cabecera, bytes) {                   // v19: devuelve los segundos que ha tardado, o -1 si ha fallado
+  function enviarBin(cabecera, bytes, sinCortar) {     // v32: sinCortar = el trozo se acaba de mandar entero aunque pulsen STOP                   // v19: devuelve los segundos que ha tardado, o -1 si ha fallado
     if (!car) return Promise.resolve(-1);
     var t0 = 0, ok = true, mioEnvio = turno;
     cola = cola.then(function () {
@@ -78,7 +79,7 @@
       var i = 0, n = 0, pausa = ls("otto_pausa") !== "" ? +ls("otto_pausa") : 4, fallos = 0;
       function sigue() {
         if (i >= bytes.length) { ls("otto_pausa", String(fallos ? pausa : Math.max(0, Math.floor(pausa * 0.7)))); return Promise.resolve() }
-        if (mioEnvio !== turno) throw new Error("cortado");
+        if (!sinCortar && mioEnvio !== turno) throw new Error("cortado");
         var trozo = bytes.slice(i, i + 20); n++;
         return escribe(trozo, n % ((ls("otto_vozmodo") || "rapido") === "rapido" ? 16 : 8) === 0).then(function () { i += 20; return pausa ? espera(pausa) : null }, function (e) {
           if (/rate limit|too many/i.test(textoError(e)) && fallos < 30) {       // v20: el navegador pide ir más despacio
@@ -275,6 +276,7 @@
     ui.mic.style.whiteSpace = "pre-wrap" }
   setInterval(pintaMic, 500);
   function oido(texto) {
+    if (tlCorre) return;                                 // v32: mientras va un Timeline, la IA no contesta
     var t = sinAcentos(texto);
     if (hablando && dichoAhora && pareceLoQueDice(t)) return;          // se está oyendo a sí mismo: no hace caso
     if (/^(otto |oto )?(para|parate|calla|callate|stop|basta|quieto)\b/.test(t.trim())) { cortaTodo(); if (autoIA) { autoIA = false; log("🎲 Modo auto apagado") } log("✋ Parado"); return }
@@ -663,6 +665,516 @@
     return p.then(fin);
   }
 
+  // =====================================================================
+  // ⏱️ TIMELINE (v32) · pasos uno detrás de otro. NO es JavaScript: es un lenguaje de órdenes
+  // (una por línea) que se convierte en las órdenes Bluetooth que Otto v25 YA entiende.
+  // Voz: «Subir» crea el audio fluido de cada frase y lo guarda en el MÓVIL (IndexedDB);
+  // la 1.ª frase se deja ya dentro de la memoria de Otto (B0 + trozos b<n>, sin el b0 final),
+  // y al ejecutar, cada frase siguiente se carga en Otto mientras hace los pasos de antes.
+  // (Otto v25 solo guarda UNA frase a la vez, de hasta ~30 s.)
+  // =====================================================================
+  var verTL = null, tlTurno = 0, tlCorre = false, ottoVoz = null, tlAudios = {}, tlSinGemini = false;
+  var TL_RATE = Math.round(6000 * 1.08), TL_MAX = 96000, TL_BPS = TL_RATE / 2;
+  var TL_DIR = { adelante: "F", atras: "B", izquierda: "L", derecha: "R", lado_izquierda: "I", lado_derecha: "D", balanceo: "S", arriba_abajo: "U", temblar: "J", puntillas: "T", crusaito: "C", aletear: "A" };
+  var TL_TRUCO = { puntillas: 0, saludar: 1, moonwalker: 2, crusaito: 3, aleteo: 4, sacudir: 5, baile: 6, pedo: 7, enamorado: 8, victoria: 9 };
+  var TL_COLOR = { rojo: "FF0000", verde: "00FF00", azul: "0000FF", amarillo: "FFDD00", naranja: "FF6600", rosa: "FF3399", lila: "9933FF", morado: "6600CC", cian: "00FFFF", blanco: "FFFFFF" };
+  var TL_CARA = { normal: 0, feliz: 1, triste: 2, sorpresa: 3, dormido: 4, enamorado: 5, mareado: 6, enfadado: 7, guino: 8 };
+  function tlDib(f) { var b = new Array(16).fill(0); f.forEach(function (r, y) { for (var x = 0; x < 16; x++) if (r[x] === "#") b[(x < 8 ? 0 : 8) + y] |= 1 << (7 - (x % 8)) }); return b.map(hex2).join("") }
+  var TL_DIBUJO = {
+    pastel: tlDib(["..#....#....#...", "..#....#....#...", ".##############.", ".#............#.", ".##############.", "#..............#", "#.#.#.#.#.#.#.##", "################"]),
+    corazon: tlDib(["...###....###...", "..#####..#####..", "..############..", "..############..", "...##########...", "....########....", ".....######.....", ".......##......."]),
+    estrella: tlDib([".......##.......", ".......##.......", "..############..", "....########....", ".....######.....", "....###..###....", "...##......##...", "..#..........#.."]),
+    sonrisa: tlDib(["................", "..##........##..", "..##........##..", "................", ".#............#.", "..#..........#..", "...##########...", "................"]),
+    nota: tlDib(["......########..", "......#......#..", "......#......#..", "......#......#..", "....###....###..", "...####...####..", "...####...####..", "....##.....##..."]),
+    apagada: tlDib(["", "", "", "", "", "", "", ""])
+  };
+  var TL_SONIDO = { laser: 0, sirena: 1, boing: 2, robot: 3, explosion: 4, r2: 5, encender: 6, triste: 7, ronquido: 8, victoria: 9, pedo: 10, bip: 11, azar: 12 };
+  var TL_MELODIA = { cumple: "392:250,392:120,440:400,392:400,523:400,494:700,392:250,392:120,440:400,392:400,587:400,523:700,392:250,392:120,784:400,659:400,523:400,494:400,440:700,698:250,698:120,659:400,523:400,587:400,523:800",
+                     funky: 13, marcha: 14, fiesta: 15, amor: 16, hola: 17, feliz: 18, magia: 19, victoria: 9 };
+  var TL_GEMINI = [["Puck", "alegre (la de la IA)"], ["Zephyr", "brillante"], ["Leda", "juvenil"], ["Fenrir", "emocionada"], ["Laomedeia", "animada"], ["Aoede", "ligera"],
+                   ["Kore", "firme"], ["Achird", "amable"], ["Sulafat", "cálida"], ["Charon", "grave y tranquila"], ["Orus", "grave"], ["Enceladus", "susurrando"]];
+  var TL_PIPER = { davefx: "es_ES-davefx-medium", sharvard: "es_ES-sharvard-medium", ald: "es_MX-ald-medium", claude: "es_MX-claude-high", mls10246: "es_ES-mls_10246-low", mls9972: "es_ES-mls_9972-low", carlfm: "es_ES-carlfm-x_low" };
+  function tlVozId(nombre) {                               // "Puck" -> "gemini:Puck" · "davefx" -> "piper:es_ES-davefx-medium"
+    var n = sinAcentos(nombre || "");
+    for (var i = 0; i < TL_GEMINI.length; i++) if (TL_GEMINI[i][0].toLowerCase() === n) return "gemini:" + TL_GEMINI[i][0];
+    if (TL_PIPER[n]) return "piper:" + TL_PIPER[n];
+    return null;
+  }
+  function tlVozNombre(id) { if (!id) return ""; if (id.indexOf("gemini:") === 0) return id.slice(7); for (var k in TL_PIPER) if ("piper:" + TL_PIPER[k] === id) return k; return id }
+
+  // ---------- la tabla de órdenes (sale en la web y en «Copiar instrucciones para Claude»)
+  var TL_DOC = [
+    ["# texto", "Comentario: Otto no lo hace (sirve para poner títulos y notas).", "# Rutina cumple Aina"],
+    ["VOZ <frase>", "Otto dice la frase con voz fluida por su altavoz. Máximo ~30 s por frase (si es más larga, pártela en dos VOZ).", "VOZ Hola a todos"],
+    ["VOZ_TIPO <voz>", "Elige la voz de las VOZ que vienen DESPUÉS. Gemini: " + TL_GEMINI.map(function (v) { return v[0] + " (" + v[1] + ")" }).join(", ") + ". Piper (gratis, sin internet de Google): " + Object.keys(TL_PIPER).join(", ") + ". Si no pones ninguna: Puck.", "VOZ_TIPO Leda"],
+    ["ANDA <dirección> [pasos]", "Anda o se mueve. Direcciones: " + Object.keys(TL_DIR).join(", ") + ". Pasos de 1 a 6 (si no pones, 2).", "ANDA adelante 3"],
+    ["TRUCO <número o nombre>", "Hace un truco: " + Object.keys(TL_TRUCO).map(function (k) { return TL_TRUCO[k] + " " + k }).join(", ") + ".", "TRUCO 5\nTRUCO saludar"],
+    ["BAILE", "Baile completo con música (es lo mismo que TRUCO 6).", "BAILE"],
+    ["COLOR <color>", "Pone sus 4 luces de un color: " + Object.keys(TL_COLOR).join(", ") + ", o un color RRGGBB en hexadecimal. COLOR normal = vuelve a su color de siempre.", "COLOR ff00ff\nCOLOR azul\nCOLOR normal"],
+    ["CARA <nombre o número>", "Cara o dibujo en la pantalla de la boca (solo si la tiene conectada). Caras: " + Object.keys(TL_CARA).map(function (k) { return TL_CARA[k] + " " + k }).join(", ") + ". Dibujos: " + Object.keys(TL_DIBUJO).join(", ") + ".", "CARA feliz\nCARA pastel"],
+    ["DIBUJO <32 cifras hex>", "Dibujo propio de 16x8 puntos: 16 bytes; los 8 primeros son la mitad izquierda y los 8 siguientes la derecha, un byte por fila de arriba a abajo; el bit más alto es el punto de la izquierda.", "DIBUJO 0066FFFF7E3C18000066FFFF7E3C1800"],
+    ["MELODIA <nombre o notas>", "Toca una melodía. Nombres: " + Object.keys(TL_MELODIA).join(", ") + ". O notas inventadas «hercios:milisegundos» separadas por comas (0 = silencio, máximo unas 25 notas). «cumple» y las notas inventadas esperan a que acabe; las demás suenan mientras Otto sigue con lo siguiente (pon ESPERA si quieres esperar).", "MELODIA cumple\nMELODIA 523:200,659:200,784:400"],
+    ["SONIDO <nombre o número>", "Efecto de sonido: " + Object.keys(TL_SONIDO).map(function (k) { return TL_SONIDO[k] + " " + k }).join(", ") + ".", "SONIDO boing"],
+    ["ESPERA <segundos>", "Espera sin hacer nada (de 0.1 a 60, con decimales).", "ESPERA 2\nESPERA 0.5"],
+    ["POSE <nombre> [segundos]", "Se pone en una pose y se queda esos segundos (0.2 a 5; si no pones, 1.5). Poses: " + Object.keys(POSES).join(", ") + ". También con 4 ángulos (30-150, 90 = recto): cadera izq, cadera der, pie izq, pie der.", "POSE orgulloso 2\nPOSE 90 90 45 135 1"],
+    ["VELOCIDAD <1-10>", "Velocidad al andar (1 lento, 10 rápido).", "VELOCIDAD 7"],
+    ["REPITE <veces> … FIN_REPITE", "Repite las líneas de dentro (de 1 a 20 veces). Se pueden poner unas dentro de otras.", "REPITE 3\nANDA adelante 1\nSONIDO bip\nFIN_REPITE"]
+  ];
+  function tlTextoClaude() {
+    return "LENGUAJE DEL TIMELINE DE OTTO (robot Otto Lumi de Marc, firmware v25). NO es JavaScript.\n" +
+      "Reglas: una orden por línea · la orden puede ir en mayúsculas o minúsculas y con o sin acentos · las líneas vacías no cuentan · # al principio = comentario · lo que va entre <> se cambia por un valor, lo que va entre [] se puede quitar · si una línea está mal, la web dice en qué línea y NO ejecuta nada.\n" +
+      "Antes de ejecutar, Marc pulsa ⬆️ Subir (crea las voces) y después ▶ Ejecutar. Otto se pone solo en modo IA.\n\n" +
+      TL_DOC.map(function (d) { return "• " + d[0] + "\n  " + d[1] + "\n  Ejemplo:\n    " + d[2].split("\n").join("\n    ") }).join("\n\n") +
+      "\n\nEjemplo completo:\n# Rutina cumple Aina\nVOZ_TIPO Puck\nCOLOR ff00ff\nCARA pastel\nVOZ ¡Hola a todos! Hoy es un día muy especial.\nANDA adelante 3\nTRUCO saludar\nMELODIA cumple\nVOZ ¡Feliz cumpleaños!\nREPITE 2\nCOLOR amarillo\nANDA balanceo 2\nCOLOR azul\nFIN_REPITE\nBAILE\nESPERA 2\nCOLOR normal\nCARA feliz\n";
+  }
+
+  // ---------- leer el código (si hay un error, NO se ejecuta nada)
+  function tlParse(texto) {
+    var lineas = String(texto || "").split(/\r?\n/), pasos = [], pila = [], voz = tlVozId(ls("otto_tl_voz")) || "gemini:Puck", total = 0;
+    function num(x, min, max, que, entero) {
+      var v = +String(x == null ? "" : x).replace(",", ".");
+      if (x == null || x === "" || isNaN(v)) throw new Error("falta " + que + " (un número de " + min + " a " + max + ")");
+      if (entero && v !== Math.round(v)) throw new Error(que + " tiene que ser un número entero");
+      if (v < min || v > max) throw new Error(que + " tiene que ir de " + min + " a " + max + " (has puesto " + x + ")");
+      return v;
+    }
+    function nombre(x, tabla, que) {
+      var k = sinAcentos(x || "").replace(/-/g, "_");
+      if (!x) throw new Error("falta " + que + ". Puede ser: " + Object.keys(tabla).join(", "));
+      if (!(k in tabla)) throw new Error(que + " «" + x + "» no existe. Puede ser: " + Object.keys(tabla).join(", "));
+      return tabla[k];
+    }
+    for (var i = 0; i < lineas.length; i++) {
+      var raw = lineas[i].trim(), n = i + 1;
+      if (!raw || raw[0] === "#") continue;
+      var sp = raw.search(/\s/), cmd = sinAcentos(sp < 0 ? raw : raw.slice(0, sp)).toUpperCase().replace(/-/g, "_"), resto = sp < 0 ? "" : raw.slice(sp + 1).trim();
+      var a = resto ? resto.split(/\s+/) : [], p = null;
+      try {
+        if (cmd === "VOZ" || cmd === "DI" || cmd === "HABLA") {
+          if (!resto) throw new Error("falta la frase que tiene que decir");
+          if (resto.length > 400) throw new Error("la frase es demasiado larga (máximo 400 letras): pártela en dos VOZ");
+          p = { voz: voz, texto: resto, k: voz + "|" + resto };
+        } else if (cmd === "VOZ_TIPO") {
+          var vi = tlVozId(a[0]); if (!vi) throw new Error("la voz «" + (a[0] || "") + "» no existe. Puede ser: " + TL_GEMINI.map(function (v) { return v[0] }).concat(Object.keys(TL_PIPER)).join(", "));
+          voz = vi;
+        } else if (cmd === "ANDA") {
+          p = { w: ["ANDA", nombre(a[0], TL_DIR, "la dirección"), a[1] == null ? 2 : num(a[1], 1, 6, "los pasos", true)] };
+        } else if (cmd === "TRUCO") {
+          p = { w: ["TRUCO", /^\d+$/.test(a[0] || "") ? num(a[0], 0, 9, "el truco", true) : nombre(a[0], TL_TRUCO, "el truco")] };
+        } else if (cmd === "BAILE") {
+          p = { w: ["TRUCO", 6] };
+        } else if (cmd === "COLOR") {
+          var c = sinAcentos(a[0] || "").replace("#", "");
+          if (c === "normal" || c === "ninguno") p = { w: ["SINCOLOR"] };
+          else if (/^[0-9a-f]{6}$/.test(c)) p = { w: ["COLOR", c.toUpperCase()] };
+          else p = { w: ["COLOR", nombre(a[0], TL_COLOR, "el color (o un color RRGGBB)")] };
+        } else if (cmd === "CARA") {
+          var ca = sinAcentos(a[0] || "");
+          if (/^\d+$/.test(ca)) p = { w: ["CARA", num(ca, 0, 8, "la cara", true)], cara: 1 };
+          else if (ca in TL_DIBUJO) p = { w: ["DIBUJO", TL_DIBUJO[ca]], cara: 1 };
+          else { var todas = {}; Object.keys(TL_CARA).concat(Object.keys(TL_DIBUJO)).forEach(function (x) { todas[x] = 1 }); nombre(a[0], todas, "la cara"); p = { w: ["CARA", TL_CARA[ca]], cara: 1 } }
+        } else if (cmd === "DIBUJO") {
+          if (!/^[0-9a-fA-F]{32}$/.test(a[0] || "")) throw new Error("el dibujo tiene que ser 32 cifras hexadecimales (0-9, A-F)");
+          p = { w: ["DIBUJO", a[0].toUpperCase()], cara: 1 };
+        } else if (cmd === "MELODIA" || cmd === "CANCION") {
+          var m = (resto || "").replace(/\s+/g, "");
+          if (/^\d+:\d+(,\d+:\d+)*$/.test(m)) {
+            if (m.length > 210) throw new Error("la melodía es demasiado larga para Otto (máximo unas 25 notas)");
+            p = { w: ["CANCION", m] };
+          } else {
+            var me = nombre(a[0], TL_MELODIA, "la melodía (o notas hercios:ms separadas por comas)");
+            p = { w: typeof me === "string" ? ["CANCION", me] : ["SONIDO", me] };
+          }
+        } else if (cmd === "SONIDO") {
+          p = { w: ["SONIDO", /^\d+$/.test(a[0] || "") ? num(a[0], 0, 12, "el sonido", true) : nombre(a[0], TL_SONIDO, "el sonido")] };
+        } else if (cmd === "ESPERA" || cmd === "ESPERAR") {
+          p = { espera: Math.round(num(a[0], 0.1, 60, "los segundos") * 1000) };
+        } else if (cmd === "POSE") {
+          if (a[0] && /^\d/.test(a[0])) {
+            if (a.length < 4) throw new Error("con ángulos hacen falta 4: cadera izq, cadera der, pie izq, pie der");
+            var ang = [0, 1, 2, 3].map(function (q) { return num(a[q], 30, 150, "el ángulo " + (q + 1), true) });
+            p = { w: ["POSE"].concat(ang, [Math.round((a[4] == null ? 1.5 : num(a[4], 0.2, 5, "los segundos")) * 1000)]) };
+          } else {
+            var po = nombre(a[0], POSES, "la pose");
+            p = { w: ["POSE"].concat(po, [Math.round((a[1] == null ? 1.5 : num(a[1], 0.2, 5, "los segundos")) * 1000)]) };
+          }
+        } else if (cmd === "VELOCIDAD") {
+          p = { vel: num(a[0], 1, 10, "la velocidad", true) };
+        } else if (cmd === "REPITE" || cmd === "REPETIR") {
+          pila.push({ desde: pasos.length, veces: num(a[0], 1, 20, "las veces", true), n: n });
+        } else if (cmd === "FIN_REPITE" || cmd === "FIN") {
+          if (!pila.length) throw new Error("FIN_REPITE sin un REPITE antes");
+          var r = pila.pop(), trozo = pasos.slice(r.desde);
+          for (var v = 1; v < r.veces; v++) trozo.forEach(function (x) { pasos.push(x) });
+        } else throw new Error("no conozco la orden «" + (sp < 0 ? raw : raw.slice(0, sp)) + "». Mira la tabla de órdenes 📖");
+      } catch (e) { return { error: "Línea " + n + ": " + e.message, linea: n } }
+      if (p) { p.n = n; p.txt = raw; pasos.push(p) }
+      if (pasos.length > 400) return { error: "Línea " + n + ": demasiados pasos (máximo 400, contando las repeticiones)", linea: n };
+    }
+    if (pila.length) return { error: "Línea " + pila[pila.length - 1].n + ": este REPITE no tiene su FIN_REPITE", linea: pila[pila.length - 1].n };
+    if (!pasos.length) return { error: "No hay ninguna orden (las líneas con # son comentarios)", linea: 0 };
+    return { pasos: pasos };
+  }
+  function tlHash(pasos) {                                 // huella del timeline: si cambias algo, hay que volver a Subir
+    var s = JSON.stringify(pasos.map(function (p) { return [p.k || "", p.w || "", p.espera || 0, p.vel || 0] })), x = 5381;
+    for (var i = 0; i < s.length; i++) x = ((x << 5) + x + s.charCodeAt(i)) | 0;
+    return (x >>> 0).toString(36) + "-" + pasos.length;
+  }
+
+  // ---------- voces guardadas en el móvil (IndexedDB; nunca salen del móvil)
+  var tlDB = null;
+  function tlIDB() {
+    if (tlDB) return tlDB;
+    tlDB = new Promise(function (ok) { try { var r = indexedDB.open("otto_timeline", 1); r.onupgradeneeded = function () { r.result.createObjectStore("voz") };
+      r.onsuccess = function () { ok(r.result) }; r.onerror = function () { ok(null) } } catch (e) { ok(null) } });
+    return tlDB;
+  }
+  function tlLee(k) {
+    if (tlAudios[k]) return Promise.resolve(tlAudios[k]);
+    return tlIDB().then(function (db) { if (!db) return null; return new Promise(function (ok) {
+      try { var q = db.transaction("voz").objectStore("voz").get(k); q.onsuccess = function () { if (q.result) tlAudios[k] = new Uint8Array(q.result); ok(tlAudios[k] || null) }; q.onerror = function () { ok(null) } } catch (e) { ok(null) } }) });
+  }
+  function tlGuarda(k, b) {
+    tlAudios[k] = b;
+    return tlIDB().then(function (db) { if (!db) return true; return new Promise(function (ok) {
+      try { var t = db.transaction("voz", "readwrite"); t.objectStore("voz").put(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), k);
+        t.oncomplete = function () { ok(true) }; t.onerror = t.onabort = function () { ok(false) } } catch (e) { ok(false) } }) });
+  }
+  // ---------- crear la voz fluida (Gemini o Piper) y comprimirla para Otto
+  function tlGemini(nombre, texto, info) {
+    var clave = ls("otto_api"); if (!clave || tlSinGemini) return Promise.resolve(null);
+    var cuerpo = JSON.stringify({ contents: [{ parts: [{ text: texto }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: nombre } } } } });
+    var intentos = 0;
+    return modelosGoogle().then(function (L) {
+      var mods = (L.voz || []).concat(["gemini-2.5-flash-preview-tts"]).filter(function (m, i, a) { return m && a.indexOf(m) === i });
+      function prueba(i) {
+        if (i >= mods.length) return null;
+        return fetch("https://generativelanguage.googleapis.com/v1beta/models/" + mods[i] + ":generateContent", { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": clave }, body: cuerpo })
+          .then(function (r) { return r.json().then(function (j) {
+            var d = j.candidates && j.candidates[0] && j.candidates[0].content && (j.candidates[0].content.parts || []).filter(function (x) { return x.inlineData })[0];
+            if (r.ok && d) return b64aPcm(d.inlineData.data);
+            if (r.status === 429) { if (intentos < 3) { intentos++; info("⏳ Gemini pide ir más despacio: espero 20 s (" + intentos + "/3)…"); return espera(20000).then(function () { return prueba(i) }) }
+                                    tlSinGemini = true; return null }
+            log("⚠ voz " + mods[i] + ": " + ((j.error && j.error.message) || "sin audio").slice(0, 100)); return prueba(i + 1);
+          }) }, function () { return prueba(i + 1) });
+      }
+      return prueba(0);
+    });
+  }
+  function tlGenera(voz, texto, info) {
+    var p = voz.indexOf("gemini:") === 0
+      ? tlGemini(voz.slice(7), texto, info).then(function (pcm) { if (pcm) return pcm; info("⚠ La voz de Gemini no funciona ahora (¿clave o límite gratis?): uso la voz Piper"); return piperWav(texto).then(wavA24k) })
+      : piperWav(texto, voz.slice(6)).then(wavA24k);
+    return p.then(function (pcm) { return codificador(4)(pcm) });                       // 6480 muestras/s, 4 bits = ~3,2 KB por segundo
+  }
+  // ---------- dejar una frase dentro de Otto (sin hablar todavía) y hacerla hablar
+  function tlCarga(k, bytes, prog) {
+    if (!car || !bytes) return Promise.resolve(false);
+    if (ottoVoz && ottoVoz.k === k) return ottoVoz.prom;
+    enviar("IX"); enviar("B0," + TL_RATE + ",200000");                                   // abre la voz en trozos y NO empieza sola
+    var yo = { k: k, listo: false }, mio = tlTurno, i = 0;
+    ottoVoz = yo;
+    function sigue() {
+      if (ottoVoz !== yo || mio !== tlTurno || !car) return false;
+      if (i >= bytes.length) { yo.listo = true; return true }
+      var tr = bytes.slice(i, i + 1200); i += tr.length;
+      return enviarBin("b" + tr.length, tr, true).then(function (s) { if (s < 0) return false; if (prog) prog(i / bytes.length); return sigue() });
+    }
+    yo.prom = Promise.resolve().then(sigue);
+    return yo.prom;
+  }
+  function tlHabla(k, bytes) {
+    var mio = tlTurno;
+    return tlCarga(k, bytes).then(function (ok) {
+      if (!ok || mio !== tlTurno) { if (mio === tlTurno) log("⚠ No he podido cargar la voz en Otto"); return }
+      ottoVoz = null; hablando = true;
+      var fin = new Promise(function (r) { esperaF = r; setTimeout(function () { if (esperaF === r) { esperaF = null; r() } }, bytes.length / TL_BPS * 1000 + 5000) });
+      enviar("b0");                                                                       // ¡habla! (Otto contesta F al acabar)
+      return fin.then(function () { hablando = false });
+    });
+  }
+  function tlPonIA() {                                    // las órdenes de moverse solo funcionan en modo IA
+    var n = 0;
+    function paso() {
+      if (est.modo === 3) return true;
+      if (n++ >= 4 || !car) return false;
+      if (n === 1) log("🤖 Pongo a Otto en modo IA…");
+      enviar("K" + hex2(K.POWER)); return espera(1800).then(paso);
+    }
+    zEnviada = true;
+    return (est.modo < 0 ? espera(1500) : Promise.resolve()).then(paso);
+  }
+  function tlPaso(p, mio) {
+    if (p.vel) { ls("otto_vel", String(p.vel)); enviar("V" + p.vel); return espera(50) }
+    if (p.espera) { var t0 = Date.now(); return (function sigue() { if (mio !== tlTurno || Date.now() - t0 >= p.espera) return; return espera(Math.min(100, p.espera - (Date.now() - t0))).then(sigue) })() }
+    if (p.cara && !est.pantalla) { log("ℹ️ Línea " + p.n + ": Otto no tiene la pantalla conectada, me salto la cara"); return Promise.resolve() }
+    if (p.w) return accion(p.w.map(String));
+    return Promise.resolve();
+  }
+  // ---------- mensajes y barra
+  function tlMsg(t, tipo) { log(t); if (!ui.tlMsg) return; ui.tlMsg.textContent = t; ui.tlMsg.hidden = !t; ui.tlMsg.style.background = tipo === "mal" ? "#6a1d1d" : tipo === "bien" ? "#1d5a33" : "#1a2440" }
+  function tlBarra(f, t) { if (ui.tlBar) ui.tlBar.style.width = Math.round(Math.max(0, Math.min(1, f)) * 100) + "%"; if (t != null && ui.tlBarT) ui.tlBarT.textContent = t }
+  function tlMarca(n) { (ui.tlFilas || []).forEach(function (f, i) { f.style.borderColor = i + 1 === n ? "#c9a24b" : "" }) }
+  function tlEstado(codigo) {
+    if (!ui.tlSub) return;
+    var r = tlParse(codigo);
+    ui.tlSub.textContent = r.error ? "❌ " + r.error : ls("otto_tl_subido") === tlHash(r.pasos) ? "✅ Subido: ya puedes pulsar ▶ Ejecutar" : "⬆️ Sin subir (o lo has cambiado): pulsa ⬆️ Subir antes de ejecutar";
+  }
+  // ---------- ⬆️ SUBIR: comprueba, crea todas las voces, las guarda en el móvil y deja la 1.ª dentro de Otto
+  function tlSube(codigo) {
+    var r = tlParse(codigo); if (r.error) { tlMsg("❌ " + r.error + "\nNo se ha subido nada.", "mal"); return }
+    var mio = ++tlTurno, voces = [], vistas = {}; ottoVoz = null; tlSinGemini = false;
+    r.pasos.forEach(function (p) { if (p.voz && !vistas[p.k]) { vistas[p.k] = 1; voces.push(p) } });
+    var cuenta = { luz: 0, mov: 0, son: 0, otro: 0 };
+    r.pasos.forEach(function (p) { var t = p.w ? p.w[0] : "";
+      if (/COLOR|CARA|DIBUJO/.test(t)) cuenta.luz++; else if (/ANDA|TRUCO|POSE/.test(t)) cuenta.mov++; else if (/SONIDO|CANCION/.test(t)) cuenta.son++; else if (!p.voz) cuenta.otro++ });
+    // estimación de tiempo: crear cada voz (~5 s Gemini, ~3 s Piper; 0 si ya está en el móvil) + guardar la 1.ª dentro de Otto
+    var tGen = 5000, bps = Math.min(6000, +ls("otto_bps") || 1700), hechas = 0, t0 = Date.now();
+    function bytes1() { var p = voces[0]; return !p ? 0 : tlAudios[p.k] ? tlAudios[p.k].length : p.texto.length / 13 * TL_BPS }
+    function queda(faltanVoces, faltaBytes) { var s = Math.round((faltanVoces * tGen + (car ? faltaBytes / bps * 1000 : 0)) / 1000);
+      return s <= 1 ? " · ⏱️ casi está" : " · ⏱️ quedan unos " + (s >= 90 ? Math.round(s / 60) + " min" : s + " s") }
+    function marca(f, txt) { tlBarra(f, Math.round(f * 100) + " % · " + txt) }
+    tlMsg("⬆️ Subiendo…");
+    marca(0, "🎨 Efectos de luz: " + cuenta.luz + " · 🚶 movimientos: " + cuenta.mov + " · 🔊 sonidos y melodías: " + cuenta.son + " · 🗣️ audios: " + voces.length);
+    var c = espera(700).then(function () {
+      marca(0.05, "✅ Coreografía comprobada (" + r.pasos.length + " pasos, luces y movimientos) y guardada en el móvil" + queda(voces.length, bytes1()));
+      return espera(500);
+    }), seg = 0;
+    voces.forEach(function (p, i) { c = c.then(function () {
+      if (mio !== tlTurno) throw new Error("parado");
+      var f = 0.05 + i / voces.length * 0.75, ti = Date.now();
+      marca(f, "🗣️ Audio " + (i + 1) + " de " + voces.length + " (" + tlVozNombre(p.voz) + "): «" + p.texto.slice(0, 40) + (p.texto.length > 40 ? "…" : "") + "»" + queda(voces.length - i, bytes1()));
+      return tlLee(p.k).then(function (b) {
+        if (b) return b;
+        return tlGenera(p.voz, p.texto, function (t) { marca(f, t) }).then(function (b2) {
+          hechas++; tGen = Math.round((tGen + (Date.now() - ti)) / 2);   // aprende lo que tarda de verdad
+          if (b2.length > TL_MAX) throw new Error("Línea " + p.n + ": la frase dura " + Math.round(b2.length / TL_BPS) + " s y NO CABE en la memoria de Otto (máximo unos 30 s). Pártela en dos VOZ.");
+          return tlGuarda(p.k, b2).then(function (ok) { if (!ok) throw new Error("No cabe en la memoria del móvil. Borra fotos o vídeos y vuelve a Subir."); return b2 });
+        });
+      }).then(function (b) {
+        if (b.length > TL_MAX) throw new Error("Línea " + p.n + ": la frase NO CABE en la memoria de Otto (máximo unos 30 s). Pártela en dos VOZ.");
+        seg += b.length / TL_BPS;
+      });
+    }) });
+    c.then(function () {
+      if (mio !== tlTurno) throw new Error("parado");
+      ls("otto_tl_subido", tlHash(r.pasos));
+      var primera = voces[0];
+      if (!primera) return "sin voz";
+      if (!car) return "sin otto";
+      var tot = tlAudios[primera.k].length;
+      marca(0.8, "📡 Guardando el audio 1 dentro de Otto (" + (tot / 1024).toFixed(0) + " KB)" + queda(0, tot));
+      return tlCarga(primera.k, tlAudios[primera.k], function (f) { marca(0.8 + 0.2 * f, "📡 Guardando el audio 1 dentro de Otto: «" + primera.texto.slice(0, 30) + "…»" + queda(0, tot * (1 - f))) })
+        .then(function (ok) { return ok ? "ok" : "sin otto" });
+    }).then(function (q) {
+      marca(1, "✅ Subido en " + Math.round((Date.now() - t0) / 1000) + " s");
+      tlMsg("✅ Subido: " + r.pasos.length + " pasos (🎨 " + cuenta.luz + " de luz, 🚶 " + cuenta.mov + " movimientos, 🔊 " + cuenta.son + " sonidos) y 🗣️ " + voces.length + " audios (" + Math.round(seg) + " s de voz)." +
+        (q === "sin otto" ? "\n🔗 Otto no está conectado: el 1.er audio se guardará en Otto al pulsar ▶ Ejecutar." : "") + "\nYa puedes pulsar ▶ Ejecutar.", "bien");
+      tlEstado(codigo);
+    }).catch(function (e) {
+      if (/parado/.test(e.message)) return;
+      tlBarra(0, "❌ No se ha subido"); tlMsg("❌ " + textoError(e).replace(/^Error: /, ""), "mal");
+    });
+  }
+  // ---------- ▶ EJECUTAR
+  function tlEjecuta(codigo, soloEstos) {
+    var r = tlParse(codigo); if (r.error) { tlMsg("❌ " + r.error + "\nNo se ha ejecutado nada.", "mal"); return }
+    if (!car) { tlMsg("🔗 Primero conecta a Otto (botón 🔗 Conectar de arriba).", "mal"); return }
+    var pasos = soloEstos ? soloEstos(r.pasos) : r.pasos;
+    if (!soloEstos && ls("otto_tl_subido") !== tlHash(r.pasos)) { tlMsg("⬆️ Has cambiado el timeline (o aún no está subido). Pulsa ⬆️ Subir y después ▶ Ejecutar.", "mal"); return }
+    var mio = ++tlTurno, voces = pasos.filter(function (p) { return p.voz });
+    Promise.all(voces.map(function (p) { return tlLee(p.k) })).then(function (lista) {
+      if (mio !== tlTurno) return;
+      var falta = voces.filter(function (p, i) { return !lista[i] })[0];
+      if (falta && !soloEstos) { ls("otto_tl_subido", ""); tlEstado(codigo); tlMsg("⬆️ Falta la voz de la línea " + falta.n + " en el móvil. Pulsa ⬆️ Subir otra vez.", "mal"); return }
+      tlCorre = true; tlMsg("▶ Empezando…"); cortaTodo(); tlTurno = mio;
+      return tlPonIA().then(function (ok) {
+        if (mio !== tlTurno) return;
+        if (!ok) { tlMsg("⚠ No he podido poner a Otto en modo IA. Pulsa ⏻ hasta que tenga la luz blanca y vuelve a ▶ Ejecutar.", "mal"); return }
+        function proxVoz(j) { for (; j < pasos.length; j++) if (pasos[j].voz) return pasos[j]; return null }
+        var pv = proxVoz(0);
+        var prep = function (p) {                            // la voz de «Probar» que aún no está creada
+          if (tlAudios[p.k]) return Promise.resolve();
+          tlMsg("🗣️ Creando la voz…"); return tlGenera(p.voz, p.texto, function (t) { tlMsg(t) }).then(function (b) { return tlGuarda(p.k, b) });
+        };
+        if (pv && tlAudios[pv.k]) tlCarga(pv.k, tlAudios[pv.k]);   // la 1.ª frase ya va entrando en Otto mientras hace lo de antes
+        var c = Promise.resolve();
+        pasos.forEach(function (p, j) { c = c.then(function () {
+          if (mio !== tlTurno) return;
+          tlMarca(p.n); tlBarra(j / pasos.length, "▶ " + (j + 1) + "/" + pasos.length + " · línea " + p.n + ": " + p.txt.slice(0, 50));
+          if (p.voz) return prep(p).then(function () { if (mio === tlTurno) return tlHabla(p.k, tlAudios[p.k]) }).then(function () {
+            var nx = proxVoz(j + 1); if (nx && mio === tlTurno && tlAudios[nx.k]) tlCarga(nx.k, tlAudios[nx.k]);   // la siguiente frase entra mientras hace los pasos
+          });
+          return tlPaso(p, mio);
+        }) });
+        return c.then(function () { if (mio === tlTurno) { tlBarra(1, "✅ Acabado"); tlMsg("✅ ¡Timeline acabado!", "bien") } });
+      });
+    }).catch(function (e) { if (mio === tlTurno) tlMsg("⚠ " + textoError(e), "mal") })
+      .then(function () { if (mio === tlTurno) { tlCorre = false; tlMarca(0) } });
+  }
+  function tlParar() { tlTurno++; ottoVoz = null; cortaTodo(); tlCorre = false; hablando = false; tlMarca(0); tlBarra(0, "⏹ Parado"); tlMsg("⏹ Parado. (Si Otto estaba dando un paso, lo acaba.)") }
+
+  // ---------- pantallas
+  var cssTL = h("style");
+  cssTL.textContent = [
+    ".ot-tlcab{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.ot-tlcab h3{margin:0 0 0 4px}",
+    ".ot-tl-big{display:block;width:100%;padding:16px;font-size:17px;margin:8px 0;text-align:left}.ot-tl-big small{display:block;font-size:12px;opacity:.8;margin-top:4px}",
+    ".ot-tl-paso{display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:#111a2e;border:1px solid #2a3350;border-radius:12px;padding:8px;margin-bottom:6px}",
+    ".ot-tl-paso select,.ot-tl-paso input{background:#0a1020;color:#fff;border:1px solid #3a4560;border-radius:8px;padding:6px;font:inherit;max-width:100%}",
+    ".ot-tl-paso input[type=text]{flex:1 1 160px;min-width:0}.ot-tl-paso input[type=number]{width:70px}.ot-tl-paso input[type=color]{width:44px;height:34px;padding:2px}",
+    ".ot-tl-paso .ot-b{padding:6px 9px}.ot-tl-n{font-size:12px;opacity:.6;min-width:20px}",
+    ".ot-ta{width:100%;box-sizing:border-box;min-height:240px;background:#0a1020;color:#d8f3ff;border:1px solid #3a4560;border-radius:10px;padding:10px;font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}",
+    ".ot-barra{height:12px;background:#1a2440;border-radius:8px;overflow:hidden;margin:10px 0 4px}.ot-barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a24b,#ffe08a);transition:width .25s}",
+    ".ot-tabla{overflow-x:auto;margin-top:8px}.ot-tabla table{border-collapse:collapse;font-size:13px;width:100%}.ot-tabla td,.ot-tabla th{border:1px solid #2a3350;padding:6px;vertical-align:top;text-align:left}",
+    ".ot-tabla th{color:#e9c46a}.ot-tabla code{color:#ffe08a;white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace}"
+  ].join("");
+  function tlCab(titulo, conAtras) {
+    var c = h("div", "ot-tlcab");
+    var home = h("button", "ot-b on", "🏠 Home"); home.onclick = function () { verTL = null; pinta() }; c.appendChild(home);
+    if (conAtras) { var at = h("button", "ot-b", "⏱️ Menú Timeline"); at.onclick = function () { verTL = "menu"; pinta() }; c.appendChild(at) }
+    c.appendChild(h("h3", "", titulo));
+    return c;
+  }
+  function tlControles(dameCodigo) {
+    var d = h("div", "");
+    var f = h("div", "ot-fila"); f.style.maxWidth = "none"; f.style.justifyContent = "flex-start";
+    var bs = h("button", "ot-b", "⬆️ Subir"), be = h("button", "ot-b on", "▶ Ejecutar"), bp = h("button", "ot-b", "⏹ STOP");
+    bp.style.background = "#a32020"; bp.style.borderColor = "#ff7070"; bp.style.color = "#fff";
+    bs.onclick = function () { tlSube(dameCodigo()) }; be.onclick = function () { tlEjecuta(dameCodigo()) }; bp.onclick = tlParar;
+    [bs, be, bp].forEach(function (b) { f.appendChild(b) }); d.appendChild(f);
+    var barra = h("div", "ot-barra"); ui.tlBar = h("i"); barra.appendChild(ui.tlBar); d.appendChild(barra);
+    ui.tlBarT = h("div", "ot-est", ""); d.appendChild(ui.tlBarT);
+    ui.tlSub = h("div", "ot-est", ""); d.appendChild(ui.tlSub);
+    ui.tlMsg = h("div", "ot-mic"); ui.tlMsg.hidden = true; ui.tlMsg.style.whiteSpace = "pre-wrap"; d.appendChild(ui.tlMsg);
+    return d;
+  }
+  function tlLog() { var lp = h("div", "ot-p"); lp.appendChild(h("h3", "", "📝 Mensajes")); ui.log = h("div", "ot-log"); ui.log.textContent = textoLog; lp.appendChild(ui.log); return lp }
+  function tlTabla() {
+    var t = h("div", "ot-tabla"), tb = h("table"), tr = h("tr");
+    ["Orden", "Qué hace", "Ejemplo"].forEach(function (x) { tr.appendChild(h("th", "", x)) }); tb.appendChild(tr);
+    TL_DOC.forEach(function (d) { var r = h("tr"), a = h("td"), b = h("td", "", d[1]), c = h("td");
+      a.appendChild(h("code", "", d[0])); c.appendChild(h("code", "", d[2])); r.appendChild(a); r.appendChild(b); r.appendChild(c); tb.appendChild(r) });
+    t.appendChild(tb); return t;
+  }
+  function tlCopia(texto, boton) {
+    var ok = function () { var v = boton.textContent; boton.textContent = "✅ Copiado"; setTimeout(function () { boton.textContent = v }, 1500) };
+    try { navigator.clipboard.writeText(texto).then(ok, function () { prompt("Copia esto:", texto) }) } catch (e) { prompt("Copia esto:", texto) }
+  }
+  function timeline() {
+    var w = h("div", ""); w.style.width = "min(640px,100%)"; w.style.display = "flex"; w.style.flexDirection = "column"; w.style.gap = "12px";
+    if (!cssTL.parentNode) document.head.appendChild(cssTL);
+    ui.tlFilas = []; ui.tlMsg = ui.tlBar = ui.tlBarT = ui.tlSub = null;
+    var p = h("div", "ot-p"); w.appendChild(p);
+    if (verTL === "menu") {
+      p.appendChild(tlCab("⏱️ Timeline", false));
+      p.appendChild(h("div", "ot-est", "Haz que " + (est.nombre || "Otto") + " haga muchas cosas seguidas: hablar, andar, trucos, colores, caras, melodías…"));
+      var b1 = h("button", "ot-b ot-tl-big"); b1.appendChild(h("div", "", "🧩 Timeline normal")); b1.appendChild(h("small", "", "Añade pasos con botones, cámbialos de orden y pruébalos uno a uno."));
+      b1.onclick = function () { verTL = "normal"; pinta() };
+      var b2 = h("button", "ot-b ot-tl-big"); b2.appendChild(h("div", "", "🤖 Timeline con código de Claude")); b2.appendChild(h("small", "", "Pega el código que te escribe Claude y pulsa ⬆️ Subir y ▶ Ejecutar."));
+      b2.onclick = function () { verTL = "codigo"; pinta() };
+      p.appendChild(b1); p.appendChild(b2);
+    } else if (verTL === "codigo") {
+      p.appendChild(tlCab("🤖 Timeline con código de Claude", true));
+      p.appendChild(h("div", "ot-est", "Pega aquí el código (una orden por línea). Después: ⬆️ Subir → ▶ Ejecutar."));
+      var ta = h("textarea", "ot-ta"); ta.spellcheck = false; ta.autocapitalize = "off"; ta.setAttribute("autocorrect", "off");
+      ta.value = ls("otto_tl_codigo") || "# Rutina de ejemplo\nVOZ_TIPO Puck\nCOLOR ff00ff\nVOZ ¡Hola a todos! Soy " + (est.nombre || "Otto") + ".\nANDA adelante 3\nTRUCO saludar\nMELODIA cumple\nESPERA 1\nCOLOR normal";
+      ta.oninput = function () { ls("otto_tl_codigo", ta.value); tlEstado(ta.value) };
+      p.appendChild(ta);
+      p.appendChild(tlControles(function () { return ta.value }));
+      var f2 = h("div", "ot-fila"); f2.style.maxWidth = "none"; f2.style.justifyContent = "flex-start"; f2.style.marginTop = "8px";
+      var bt = h("button", "ot-b", "📖 Tabla de órdenes"), bc = h("button", "ot-b", "📋 Copiar instrucciones para Claude"), bv = h("button", "ot-b", "🧽 Vaciar");
+      var caja = h("div", ""); caja.hidden = true; caja.appendChild(tlTabla());
+      bt.onclick = function () { caja.hidden = !caja.hidden };
+      bc.onclick = function () { tlCopia(tlTextoClaude(), bc) };
+      bv.onclick = function () { if (bv.dataset.seguro) { ta.value = ""; ls("otto_tl_codigo", ""); tlEstado(""); bv.textContent = "🧽 Vaciar"; delete bv.dataset.seguro }
+                                 else { bv.dataset.seguro = "1"; bv.textContent = "🧽 ¿Seguro? Pulsa otra vez"; setTimeout(function () { delete bv.dataset.seguro; bv.textContent = "🧽 Vaciar" }, 3000) } };
+      [bt, bc, bv].forEach(function (b) { f2.appendChild(b) }); p.appendChild(f2); p.appendChild(caja);
+      tlEstado(ta.value);
+    } else {
+      p.appendChild(tlCab("🧩 Timeline normal", true));
+      w.appendChild(tlEditor(p));
+    }
+    w.appendChild(tlLog());
+    return w;
+  }
+  // ---------- editor del Timeline normal (cada paso = una línea del mismo lenguaje)
+  var TL_ED = [
+    ["VOZ", "🗣️ Hablar", [["txt", "¡Hola a todos!"]]],
+    ["VOZ_TIPO", "🎙️ Tipo de voz", [["sel", TL_GEMINI.map(function (v) { return v[0] }).concat(Object.keys(TL_PIPER))]]],
+    ["ANDA", "🚶 Andar", [["sel", Object.keys(TL_DIR)], ["num", 1, 6, 2, 1]]],
+    ["TRUCO", "🎩 Truco", [["sel", Object.keys(TL_TRUCO)]]],
+    ["BAILE", "💃 Baile", []],
+    ["COLOR", "🎨 Color", [["color"]]],
+    ["CARA", "😀 Cara / dibujo", [["sel", Object.keys(TL_CARA).concat(Object.keys(TL_DIBUJO))]]],
+    ["MELODIA", "🎵 Melodía", [["sel", Object.keys(TL_MELODIA)]]],
+    ["SONIDO", "🔊 Sonido", [["sel", Object.keys(TL_SONIDO)]]],
+    ["ESPERA", "⏳ Esperar (s)", [["num", 0.1, 60, 1, 0.1]]],
+    ["POSE", "🧍 Pose (s)", [["sel", Object.keys(POSES)], ["num", 0.2, 5, 1.5, 0.1]]],
+    ["VELOCIDAD", "🐇 Velocidad", [["num", 1, 10, 5, 1]]]
+  ];
+  function tlEdDef(c) { for (var i = 0; i < TL_ED.length; i++) if (TL_ED[i][0] === c) return TL_ED[i]; return TL_ED[0] }
+  function tlEdNuevo(c) { var d = tlEdDef(c); return { c: c, a: d[2].map(function (x) { return x[0] === "txt" ? x[1] : x[0] === "sel" ? x[1][0] : x[0] === "color" ? "rojo" : String(x[3]) }) } }
+  function tlEdLinea(s) { return s.c + (s.a.length ? " " + s.a.join(" ") : "") }
+  function tlEdLee() { try { var x = JSON.parse(ls("otto_tl_pasos") || "null"); if (Array.isArray(x)) return x } catch (e) {} return [tlEdNuevo("VOZ"), tlEdNuevo("ANDA"), tlEdNuevo("TRUCO")] }
+  function tlEditor(p) {
+    var pasos = tlEdLee(), lista = h("div", "");
+    function codigo() { return pasos.map(tlEdLinea).join("\n") }
+    function guarda() { ls("otto_tl_pasos", JSON.stringify(pasos)); tlEstado(codigo()) }
+    function repinta() {
+      lista.innerHTML = ""; ui.tlFilas = [];
+      if (!pasos.length) lista.appendChild(h("div", "ot-est", "No hay pasos. Añade uno abajo 👇"));
+      pasos.forEach(function (s, i) {
+        var d = tlEdDef(s.c), f = h("div", "ot-tl-paso"); ui.tlFilas.push(f);
+        f.appendChild(h("span", "ot-tl-n", String(i + 1)));
+        var tipo = h("select"); TL_ED.forEach(function (t) { var o = h("option", "", t[1]); o.value = t[0]; tipo.appendChild(o) }); tipo.value = s.c;
+        tipo.onchange = function () { pasos[i] = tlEdNuevo(tipo.value); guarda(); repinta() };
+        f.appendChild(tipo);
+        d[2].forEach(function (x, q) {
+          var e;
+          if (x[0] === "txt") { e = h("input"); e.type = "text"; e.value = s.a[q] || ""; e.placeholder = x[1]; e.oninput = function () { s.a[q] = e.value.replace(/\n/g, " "); guarda() } }
+          else if (x[0] === "sel") { e = h("select"); x[1].forEach(function (v) { var o = h("option", "", v); o.value = v; e.appendChild(o) }); e.value = s.a[q]; e.onchange = function () { s.a[q] = e.value; guarda() } }
+          else if (x[0] === "num") { e = h("input"); e.type = "number"; e.min = x[1]; e.max = x[2]; e.step = x[4]; e.value = s.a[q]; e.oninput = function () { s.a[q] = e.value; guarda() } }
+          else if (x[0] === "color") {
+            e = h("span", ""); e.style.display = "inline-flex"; e.style.gap = "6px";
+            var sel = h("select"); Object.keys(TL_COLOR).concat(["normal", "otro…"]).forEach(function (v) { var o = h("option", "", v); o.value = v; sel.appendChild(o) });
+            var pick = h("input"); pick.type = "color";
+            var esHex = /^[0-9a-f]{6}$/i.test(s.a[q] || ""); sel.value = esHex ? "otro…" : s.a[q]; pick.value = "#" + (esHex ? s.a[q] : TL_COLOR[s.a[q]] || "ff0000"); pick.hidden = !esHex;
+            sel.onchange = function () { pick.hidden = sel.value !== "otro…"; s.a[q] = sel.value === "otro…" ? pick.value.slice(1) : sel.value; guarda() };
+            pick.oninput = function () { s.a[q] = pick.value.slice(1); guarda() };
+            e.appendChild(sel); e.appendChild(pick);
+          }
+          f.appendChild(e);
+        });
+        var pr = h("button", "ot-b", "▶"); pr.title = "Probar este paso";
+        pr.onclick = function () { tlEjecuta(codigo(), function (todos) { return todos.filter(function (x) { return x.n === i + 1 }) }) };
+        var su = h("button", "ot-b", "▲"), ba = h("button", "ot-b", "▼"), bo = h("button", "ot-b", "🗑");
+        su.onclick = function () { if (i > 0) { var t = pasos[i - 1]; pasos[i - 1] = pasos[i]; pasos[i] = t; guarda(); repinta() } };
+        ba.onclick = function () { if (i < pasos.length - 1) { var t = pasos[i + 1]; pasos[i + 1] = pasos[i]; pasos[i] = t; guarda(); repinta() } };
+        bo.onclick = function () { pasos.splice(i, 1); guarda(); repinta() };
+        [pr, su, ba, bo].forEach(function (b) { f.appendChild(b) });
+        lista.appendChild(f);
+      });
+    }
+    p.appendChild(h("div", "ot-est", "Cada fila es un paso. ▶ lo prueba solo, ▲▼ lo mueve, 🗑 lo borra. Se guarda solo en este móvil."));
+    p.appendChild(lista);
+    var fa = h("div", "ot-fila"); fa.style.maxWidth = "none"; fa.style.justifyContent = "flex-start"; fa.style.margin = "6px 0";
+    var nuevo = h("select"); nuevo.className = "ot-b"; TL_ED.forEach(function (t) { var o = h("option", "", t[1]); o.value = t[0]; nuevo.appendChild(o) });
+    var add = h("button", "ot-b on", "➕ Añadir paso"); add.onclick = function () { pasos.push(tlEdNuevo(nuevo.value)); guarda(); repinta(); lista.lastChild && lista.lastChild.scrollIntoView({ block: "nearest" }) };
+    fa.appendChild(nuevo); fa.appendChild(add); p.appendChild(fa);
+    p.appendChild(tlControles(codigo));
+    var fe = h("div", "ot-fila"); fe.style.maxWidth = "none"; fe.style.justifyContent = "flex-start"; fe.style.marginTop = "8px";
+    var ex = h("button", "ot-b", "📤 Exportar como código"), caja = h("div", ""); caja.hidden = true;
+    var ta = h("textarea", "ot-ta"); ta.readOnly = true; ta.style.minHeight = "140px";
+    var cp = h("button", "ot-b", "📋 Copiar"), ab = h("button", "ot-b", "🤖 Abrir en Timeline con código");
+    cp.onclick = function () { tlCopia(ta.value, cp) };
+    ab.onclick = function () { ls("otto_tl_codigo", ta.value); verTL = "codigo"; pinta() };
+    ex.onclick = function () { ta.value = "# Timeline de " + (est.nombre || "Otto") + "\n" + codigo(); caja.hidden = !caja.hidden };
+    caja.appendChild(ta); var fc = h("div", "ot-fila"); fc.style.maxWidth = "none"; fc.style.justifyContent = "flex-start"; fc.appendChild(cp); fc.appendChild(ab); caja.appendChild(fc);
+    fe.appendChild(ex); p.appendChild(fe); p.appendChild(caja);
+    repinta(); tlEstado(codigo());
+    return h("div", "");
+  }
+
   // ---------- configuración
   function configuracionRepinta() { pinta() }
   function configuracion() {
@@ -727,6 +1239,7 @@
   }
   function pinta() {
     ui.main.innerHTML = "";
+    if (verTL) { ui.main.appendChild(timeline()); return }   // v32
     if (verConfig) { ui.main.appendChild(configuracion()); return }
     ui.main.appendChild(vista === "vertical" ? mandoVertical() : mandoHorizontal());
     ui.ia = h("div", "ot-p"); ui.ia.hidden = est.modo !== 3; ui.ia.appendChild(h("h3", "", "🧠 Modo IA"));
@@ -753,11 +1266,12 @@
     var salir = h("button", "ot-b", "✖ Salir"); salir.onclick = cerrar;
     ui.con = h("button", "ot-b", car ? "🔗 Conectado" : "🔗 Conectar"); ui.con.onclick = function () { if (!car) conectar(true) };
     var todos = h("button", "ot-b", "🔎 Solo Otto"); todos.onclick = function () { if (!car) conectar(false) };
-    var cambia = h("button", "ot-b", "🔄 Cambiar mando"); cambia.onclick = function () { verConfig = false; vista = vista === "vertical" ? "horizontal" : "vertical"; ls("otto_vista", vista); pinta() };
-    var conf = h("button", "ot-b", "⚙️"); conf.onclick = function () { verConfig = !verConfig; pinta() };
-    [salir, ui.con, todos, cambia, conf].forEach(function (b) { top.appendChild(b) });
+    var cambia = h("button", "ot-b", "🔄 Cambiar mando"); cambia.onclick = function () { verConfig = false; verTL = null; vista = vista === "vertical" ? "horizontal" : "vertical"; ls("otto_vista", vista); pinta() };
+    var conf = h("button", "ot-b", "⚙️"); conf.onclick = function () { verTL = null; verConfig = !verConfig; pinta() };
+    var tlb = h("button", "ot-b", "⏱️ Timeline"); tlb.style.fontSize = "13px"; tlb.style.padding = "6px 10px"; tlb.onclick = function () { verConfig = false; verTL = verTL ? null : "menu"; pinta() };
+    [salir, ui.con, todos, cambia, conf, tlb].forEach(function (b) { top.appendChild(b) });
     raiz.appendChild(top);
-    var ver = h("span", "ot-est", "v31"); ver.style.marginLeft = "auto"; top.appendChild(ver);   // versión del controlador (para saber si el móvil tiene la nueva)
+    var ver = h("span", "ot-est", "v32"); ver.style.marginLeft = "auto"; top.appendChild(ver);   // versión del controlador (para saber si el móvil tiene la nueva)
     ui.est = h("div", "ot-est", "Sin conectar"); raiz.appendChild(ui.est);
     ui.aviso = h("div", "ot-mic"); ui.aviso.hidden = true; ui.aviso.style.background = "#5a3a10"; raiz.appendChild(ui.aviso);
     ui.main = h("div", "ot-main"); raiz.appendChild(ui.main);

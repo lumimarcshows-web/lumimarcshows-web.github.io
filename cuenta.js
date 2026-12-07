@@ -275,7 +275,7 @@
     otto.onclick = function () {
       function va() { m.fondo.remove(); window.OttoControl.abrir() }
       if (window.OttoControl) return va();
-      var sc = document.createElement("script"); sc.src = "/otto.js?v=20261127e"; sc.onload = va; document.head.appendChild(sc);
+      var sc = document.createElement("script"); sc.src = "/otto.js?v=20261207t"; sc.onload = va; document.head.appendChild(sc);
     };
     c.appendChild(otto);
     // 🎤 Karaoke (control + pantalla; la página del QR es lumimarcshows.com/karaoke)
