@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Escáner 3D Lumimarc</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{--bg:#070b1f;--pan:#121a3a;--ink:#eef2ff;--mut:#9aa6d6;--ac:#25e0ff;--ac2:#ff3fb4;--ok:#3cf08a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:clip}
+h1{font-size:30px;line-height:1.05;margin:0 0 6px}
+h1 b{color:var(--ac)}
+.pant{display:none;min-height:100%}
+.pant.on{display:block}
+#inicio{padding:max(16px,env(safe-area-inset-top)) 16px 40px;max-width:720px;margin:0 auto}
+.sub{color:var(--mut);margin:0 0 16px}
+.card{background:var(--pan);border-radius:16px;padding:14px;margin:12px 0}
+.card h2{font-size:18px;margin:0 0 8px}
+.fila{display:flex;flex-wrap:wrap;gap:8px}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:12px;padding:11px 14px;min-height:44px;background:#27306a;color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--ac)}
+button.big{background:linear-gradient(90deg,var(--ac),#5b8cff);color:#041022;font-size:18px;width:100%}
+button.sel{background:var(--ac);color:#041022}
+button:disabled{opacity:.45}
+.nota{font-size:14px;color:var(--mut);margin:8px 0 0}
+.ok{color:var(--ok)}.mal{color:#ff8a8a}
+label.lin{display:flex;align-items:center;gap:10px;margin:8px 0;flex-wrap:wrap}
+input[type=range]{flex:1;min-width:140px}
+input[type=checkbox]{width:22px;height:22px}
+#barra{height:10px;background:#1d2552;border-radius:6px;overflow:hidden;margin-top:8px;display:none}
+#barra i{display:block;height:100%;width:0;background:var(--ac)}
+/* escaneo */
+#escaneo{position:fixed;inset:0;background:#000}
+#escaneo.on{display:block}
+#vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#vid.espejo{transform:scaleX(-1)}
+#anillo{position:absolute;left:50%;top:50%;width:min(80vw,60vh);height:min(80vw,60vh);transform:translate(-50%,-50%);pointer-events:none}
+#hud{position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:linear-gradient(#000c,#0000);text-align:center}
+#hud b{font-size:20px}
+#mini{position:absolute;right:10px;bottom:calc(90px + env(safe-area-inset-bottom));width:38vw;max-width:220px;aspect-ratio:1;border-radius:14px;overflow:hidden;border:2px solid #fff5;background:#0a0f2bcc}
+#mini canvas{width:100%!important;height:100%!important}
+#ctr{position:absolute;left:0;right:0;bottom:0;padding:10px 10px max(12px,env(safe-area-inset-bottom));display:flex;gap:8px;justify-content:center;flex-wrap:wrap;background:linear-gradient(#0000,#000c)}
+#ctr button{background:#000a;border:2px solid #fff6}
+#ctr #bFin{background:var(--ok);color:#03210f;border:0}
+/* visor */
+#visor{position:fixed;inset:0;background:radial-gradient(circle at 50% 40%,#1a2460,#05081a)}
+#visor.on{display:flex;flex-direction:column}
+#lienzo{flex:1;position:relative;touch-action:none}
+#lienzo canvas{position:absolute;inset:0;width:100%!important;height:100%!important}
+#vinfo{position:absolute;left:10px;top:max(10px,env(safe-area-inset-top));background:#0008;border-radius:10px;padding:6px 10px;font-size:14px}
+#panel{background:var(--pan);padding:10px 12px max(12px,env(safe-area-inset-bottom));max-height:46vh;overflow:auto}
+#panel .fila button{flex:1 1 auto}
+/* XR */
+#xrOv{display:none;position:fixed;inset:0;pointer-events:none}
+#xrOv .caja{position:absolute;left:0;right:0;top:0;padding:14px;text-align:center;background:linear-gradient(#000b,#0000);font-size:18px}
+#xrOv .pie{position:absolute;left:0;right:0;bottom:0;padding:14px 14px max(18px,env(safe-area-inset-bottom));display:flex;gap:10px;justify-content:center;pointer-events:auto}
+#xrOv button{background:#000a;border:2px solid #fff6}
+#xrOv #xFin{background:var(--ok);color:#03210f;border:0}
+#aviso{position:fixed;left:50%;bottom:20%;transform:translateX(-50%);background:#000d;padding:10px 16px;border-radius:12px;display:none;z-index:9;max-width:90vw;text-align:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ============ INICIO ============ -->
+<section id="inicio" class="pant on">
+  <h1>📸 Escáner <b>3D</b> Lumimarc</h1>
+  <p class="sub">Mueve el móvil alrededor de una figura (o gira en tu habitación) y verás cómo se va formando en 3D. Luego lo descargas para tu impresora 3D. 📳 El móvil vibra cuando escanea una parte <b>nueva</b>.</p>
+
+  <div class="card">
+    <h2>1️⃣ ¿Qué vas a escanear?</h2>
+    <div class="fila" id="modos">
+      <button data-m="objeto" class="sel">🧸 Un objeto<br><small>yo camino alrededor</small></button>
+      <button data-m="habitacion">🏠 Por dentro<br><small>giro sobre mí mismo</small></button>
+      <button data-m="plato">🔄 Plato giratorio<br><small>el objeto gira solo</small></button>
+    </div>
+    <p class="nota" id="nModo">Pon la figura en una mesa, apunta con el móvil y da una vuelta entera a su alrededor sin dejar de mirarla.</p>
+  </div>
+
+  <div class="card">
+    <h2>2️⃣ Con profundidad real (LiDAR / ARCore)</h2>
+    <p class="nota" id="nXR">Mirando si tu móvil lo tiene…</p>
+    <button class="big" id="bXR" disabled>📡 Escanear con profundidad real</button>
+  </div>
+
+  <div class="card">
+    <h2>3️⃣ Con la cámara + IA (todos los móviles)</h2>
+    <div class="fila" id="cams">
+      <button data-c="trasera" class="sel">📷 Cámara de atrás</button>
+      <button data-c="selfie">🤳 Cámara selfie</button>
+    </div>
+    <div class="fila" style="margin-top:8px" id="cals">
+      <button data-q="rapida" class="sel">⚡ Rápida</button>
+      <button data-q="buena">💎 Más detalle (más lenta)</button>
+    </div>
+    <label class="lin" id="lDist">📏 Distancia a la figura: <input type="range" id="dist" min="15" max="120" value="35"> <span id="vDist">35 cm</span></label>
+    <label class="lin" id="lVuelta" style="display:none">⏱️ El plato tarda en dar una vuelta: <input type="range" id="vuelta" min="5" max="90" value="20"> <span id="vVuelta">20 s</span></label>
+    <button class="big" id="bIA">🤖 Empezar a escanear</button>
+    <p class="nota">La primera vez se descarga el cerebro de IA (unos 27 MB, mejor con WiFi). Después va más rápido.</p>
+    <div id="barra"><i></i></div>
+    <p class="nota" id="nIA"></p>
+  </div>
+
+  <div class="card">
+    <h2>🧪 Probar sin móvil</h2>
+    <div class="fila">
+      <button id="bDemo">🌈 Figura de prueba</button>
+      <label class="btn" for="fVid">🎞️ Escanear un vídeo</label>
+      <input type="file" id="fVid" accept="video/*" hidden>
+    </div>
+    <p class="nota">El vídeo tiene que ser de una figura dando <b>una vuelta entera</b> (en un plato giratorio, o tú dando la vuelta).</p>
+  </div>
+</section>
+
+<!-- ============ ESCANEO (cámara + IA) ============ -->
+<section id="escaneo" class="pant">
+  <video id="vid" playsinline muted autoplay></video>
+  <canvas id="anillo"></canvas>
+  <div id="hud"><b id="hTit">Escaneando…</b><div id="hTxt">Muévete despacio</div></div>
+  <div id="mini"></div>
+  <div id="ctr">
+    <button id="bPausa">⏸️ Pausa</button>
+    <button id="bLinterna" style="display:none">🔦 Linterna</button>
+    <button id="bDeshacer">↩️ Quitar última</button>
+    <button id="bFin">✅ Terminar</button>
+  </div>
+</section>
+
+<!-- ============ VISOR 3D ============ -->
+<section id="visor" class="pant">
+  <div id="lienzo"><div id="vinfo"></div></div>
+  <div id="panel">
+    <div class="fila">
+      <button id="bVer">🧊 Ver cubitos</button>
+      <button id="bGiro" class="sel">🔄 Girar solo</button>
+      <button id="bMas">➕ Seguir escaneando</button>
+      <button id="bNuevo">🆕 Nuevo</button>
+    </div>
+    <label class="lin">🔍 Detalle: <input type="range" id="det" min="2" max="40" value="10"> <span id="vDet"></span></label>
+    <label class="lin">📐 Tamaño al imprimir: <input type="range" id="tam" min="2" max="25" value="8"> <span id="vTam">8 cm</span></label>
+    <label class="lin"><input type="checkbox" id="limpia" checked> 🧹 Quitar puntitos sueltos</label>
+    <label class="lin"><input type="checkbox" id="gordo" checked> 💪 Más gordo (para que se pueda imprimir)</label>
+    <div class="fila">
+      <button id="bSTL">⬇️ STL con color</button>
+      <button id="bOBJ">⬇️ OBJ con color (Bambu)</button>
+      <button id="bPLY">⬇️ Nube de puntos PLY</button>
+    </div>
+    <p class="nota">💡 Bambu Studio no lee los colores del STL; para pintar con colores usa el <b>OBJ</b>. El STL sí guarda colores para otros programas.</p>
+  </div>
+</section>
+
+<!-- ============ capa encima del modo AR ============ -->
+<div id="xrOv">
+  <div class="caja"><b id="xTit">📡 Escaneando con profundidad real</b><div id="xTxt">Mueve el móvil despacio</div></div>
+  <div class="pie">
+    <button id="xPausa">⏸️ Pausa</button>
+    <button id="xFin">✅ Terminar</button>
+  </div>
+</div>
+
+<div id="aviso"></div>
+<input type="checkbox" switch id="hap" style="position:absolute;opacity:0;pointer-events:none" aria-hidden="true">
+<label for="hap" id="hapL" style="display:none"></label>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script type="module">
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const DEG = Math.PI / 180;
+
+// ------------------------------------------------------------ opciones
+const op = { modo: 'objeto', cam: 'trasera', cal: 'rapida' };
+function grupo(sel, attr, clave, alCambiar) {
+  $$(sel + ' button').forEach(b => b.onclick = () => {
+    $$(sel + ' button').forEach(x => x.classList.toggle('sel', x === b));
+    op[clave] = b.dataset[attr]; alCambiar && alCambiar();
+  });
+}
+const NOTAS = {
+  objeto: 'Pon la figura en una mesa, apunta con el móvil y da una vuelta entera a su alrededor sin dejar de mirarla.',
+  habitacion: 'Ponte en el centro de la habitación y gira despacio sobre ti mismo, mirando las paredes, el techo y el suelo.',
+  plato: 'Deja el móvil quieto mirando la figura, y que la figura gire encima de un plato (por ejemplo uno de Lego). Pon cuánto tarda en dar una vuelta.'
+};
+grupo('#modos', 'm', 'modo', () => {
+  $('#nModo').textContent = NOTAS[op.modo];
+  $('#lDist').style.display = op.modo === 'habitacion' ? 'none' : '';
+  $('#lVuelta').style.display = op.modo === 'plato' ? '' : 'none';
+});
+grupo('#cams', 'c', 'cam');
+grupo('#cals', 'q', 'cal');
+$('#dist').oninput = () => $('#vDist').textContent = $('#dist').value + ' cm';
+$('#vuelta').oninput = () => $('#vVuelta').textContent = $('#vuelta').value + ' s';
+
+function aviso(t, ms = 3500) {
+  const a = $('#aviso'); a.textContent = t; a.style.display = 'block';
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => a.style.display = 'none', ms);
+}
+function pantalla(id) { $$('.pant').forEach(p => p.classList.toggle('on', p.id === id)); }
+
+// ------------------------------------------------------------ vibración y sonido
+let actx = null;
+function despiertaAudio() { try { actx = actx || new AudioContext(); actx.resume(); } catch (e) {} }
+function tic(fuerza) {               // fuerza 0..1
+  try {
+    if (!actx) return;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = 500 + 900 * fuerza; g.gain.value = 0.06 + 0.1 * fuerza;
+    o.connect(g); g.connect(actx.destination);
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.07);
+    o.start(); o.stop(actx.currentTime + 0.08);
+  } catch (e) {}
+}
+// Solo vibra cuando se ha escaneado una parte NUEVA de la figura
+function vibraNuevo(nuevos) {
+  if (nuevos < 25) return;                       // nada nuevo -> silencio
+  const fuerza = Math.min(1, nuevos / 1500);
+  const ms = Math.round(15 + 45 * fuerza);
+  if (navigator.vibrate) navigator.vibrate(ms);
+  else { try { $('#hapL').click(); } catch (e) {} } // truco iPhone (iOS 18)
+  tic(fuerza);
+}
+
+// ------------------------------------------------------------ almacén de vóxeles
+const K = 1024, HK = 512;
+let vs = 0.01;                  // tamaño del cubito en metros
+let frames = [];                // cada captura: Float32Array [x,y,z,r,g,b,...]
+let V = new Map();
+const clave = (i, j, k) => ((i + HK) * K + (j + HK)) * K + (k + HK);
+function meteFrame(a) {          // devuelve cuántos cubitos NUEVOS ha creado
+  let nuevos = 0;
+  for (let p = 0; p < a.length; p += 6) {
+    const i = Math.floor(a[p] / vs), j = Math.floor(a[p + 1] / vs), k = Math.floor(a[p + 2] / vs);
+    if (i < -HK || i >= HK || j < -HK || j >= HK || k < -HK || k >= HK) continue;
+    const c = clave(i, j, k);
+    let e = V.get(c);
+    if (!e) { e = [0, 0, 0, 0, i, j, k]; V.set(c, e); nuevos++; }
+    e[0] += a[p + 3]; e[1] += a[p + 4]; e[2] += a[p + 5]; e[3]++;
+  }
+  return nuevos;
+}
+function rehace() { V = new Map(); frames.forEach(meteFrame); }
+function agregaFrame(a) {
+  if (!a.length) return 0;
+  frames.push(a);
+  return meteFrame(a);
+}
+function visibles() {
+  const minN = ($('#limpia').checked && frames.length > 4) ? 2 : 1;
+  const out = [];
+  for (const e of V.values()) if (e[3] >= minN) out.push(e);
+  return out;
+}
+
+// ------------------------------------------------------------ visor 3D (three.js)
+const R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+R.setPixelRatio(Math.min(devicePixelRatio, 2));
+const escena = new THREE.Scene();
+const camara = new THREE.PerspectiveCamera(50, 1, 0.01, 200);
+escena.add(new THREE.AmbientLight(0xffffff, 0.75));
+const luz = new THREE.DirectionalLight(0xffffff, 0.9); luz.position.set(1, 2, 1.5); escena.add(luz);
+const grupoVista = new THREE.Group(); escena.add(grupoVista);
+let nubeObj = null, cubosObj = null, verCubos = false, giroAuto = true;
+const vista = { yaw: 0.6, pitch: 0.35, dist: 1, centro: new THREE.Vector3() };
+
+function colocaRender(cont) {
+  cont.appendChild(R.domElement);
+  const w = cont.clientWidth || 200, h = cont.clientHeight || 200;
+  R.setSize(w, h, false); camara.aspect = w / h; camara.updateProjectionMatrix();
+}
+function actualizaVista(reencuadrar) {
+  const L = visibles();
+  if (nubeObj) { grupoVista.remove(nubeObj); nubeObj.geometry.dispose(); nubeObj = null; }
+  if (cubosObj) { grupoVista.remove(cubosObj); cubosObj.geometry.dispose(); cubosObj = null; }
+  const n = L.length;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (let q = 0; q < n; q++) {
+    const e = L[q];
+    for (let d = 0; d < 3; d++) {
+      const v = (e[4 + d] + 0.5) * vs; pos[q * 3 + d] = v;
+      if (v < mn[d]) mn[d] = v; if (v > mx[d]) mx[d] = v;
+      col[q * 3 + d] = Math.min(1, e[d] / e[3]);
+    }
+  }
+  if (verCubos && n && n <= 120000) {
+    const geo = new THREE.BoxGeometry(vs * 0.96, vs * 0.96, vs * 0.96);
+    cubosObj = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial(), n);
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    for (let q = 0; q < n; q++) {
+      m.makeTranslation(pos[q * 3], pos[q * 3 + 1], pos[q * 3 + 2]); cubosObj.setMatrixAt(q, m);
+      c.setRGB(col[q * 3], col[q * 3 + 1], col[q * 3 + 2]); cubosObj.setColorAt(q, c);
+    }
+    grupoVista.add(cubosObj);
+  } else {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    nubeObj = new THREE.Points(geo, new THREE.PointsMaterial({ size: vs * 1.4, vertexColors: true }));
+    grupoVista.add(nubeObj);
+  }
+  if (n && (reencuadrar || vista.primera)) {
+    vista.centro.set((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2);
+    vista.dist = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2], 0.05) * 1.8;
+    vista.primera = false;
+  }
+  $('#vinfo').textContent = `${n.toLocaleString('es')} cubitos · ${frames.length} fotos`;
+  return n;
+}
+function pinta() {
+  if (giroAuto && !arrastrando) vista.yaw += 0.006;
+  const c = vista.centro, d = vista.dist;
+  camara.position.set(c.x + d * Math.cos(vista.pitch) * Math.sin(vista.yaw), c.y + d * Math.sin(vista.pitch), c.z + d * Math.cos(vista.pitch) * Math.cos(vista.yaw));
+  camara.lookAt(c); camara.near = d / 100; camara.far = d * 20; camara.updateProjectionMatrix();
+  R.render(escena, camara);
+}
+setInterval(() => { if (R.domElement.isConnected && !xrActivo) pinta(); }, 33);
+
+// arrastrar para girar, pellizco / rueda para zoom
+let arrastrando = false; const dedos = new Map(); let pellizco = 0;
+const lz = $('#lienzo');
+lz.addEventListener('pointerdown', e => { dedos.set(e.pointerId, [e.clientX, e.clientY]); arrastrando = true; lz.setPointerCapture(e.pointerId); });
+lz.addEventListener('pointermove', e => {
+  if (!dedos.has(e.pointerId)) return;
+  const [x0, y0] = dedos.get(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]);
+  if (dedos.size === 1) {
+    vista.yaw -= (e.clientX - x0) * 0.01;
+    vista.pitch = Math.max(-1.5, Math.min(1.5, vista.pitch + (e.clientY - y0) * 0.01));
+  } else if (dedos.size === 2) {
+    const [a, b] = [...dedos.values()]; const dd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pellizco) vista.dist *= pellizco / dd; pellizco = dd;
+  }
+});
+const suelta = e => { dedos.delete(e.pointerId); pellizco = 0; if (!dedos.size) arrastrando = false; };
+lz.addEventListener('pointerup', suelta); lz.addEventListener('pointercancel', suelta);
+lz.addEventListener('wheel', e => { e.preventDefault(); vista.dist *= Math.exp(e.deltaY * 0.001); }, { passive: false });
+addEventListener('resize', () => { const p = R.domElement.parentElement; if (p) colocaRender(p); });
+
+// ------------------------------------------------------------ giroscopio
+const ori = { a: 0, b: 90, g: 0, llega: false };
+addEventListener('deviceorientation', e => {
+  if (e.alpha == null) return;
+  ori.a = e.alpha; ori.b = e.beta; ori.g = e.gamma; ori.llega = true;
+});
+async function pidePermisoGiro() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission)
+      await DeviceOrientationEvent.requestPermission();
+  } catch (e) {}
+}
+// tierra (x este, y norte, z arriba) -> mundo three.js (y arriba)
+const E = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+function rotCamara(selfie) {
+  const t = new THREE.Matrix4();
+  const m = new THREE.Matrix4().makeRotationZ(ori.a * DEG)
+    .multiply(t.makeRotationX(ori.b * DEG))
+    .multiply(new THREE.Matrix4().makeRotationY(ori.g * DEG));
+  m.premultiply(E);
+  const ang = (screen.orientation ? screen.orientation.angle : (window.orientation || 0)) * DEG;
+  if (ang) m.multiply(new THREE.Matrix4().makeRotationZ(ang));
+  if (selfie) m.multiply(new THREE.Matrix4().makeRotationY(Math.PI));
+  return m;
+}
+
+// ------------------------------------------------------------ anillo de "cuánto he dado la vuelta"
+const SECT = 36; let sectores = new Uint8Array(SECT); let angAhora = null;
+function marcaAngulo(rad) {
+  angAhora = rad;
+  const s = ((Math.floor(((rad / (2 * Math.PI)) % 1 + 1) % 1 * SECT)) + SECT) % SECT;
+  sectores[s] = 1;
+}
+function pintaAnillo() {
+  const c = $('#anillo'); const w = c.clientWidth; if (!w) return;
+  if (c.width !== w * 2) { c.width = w * 2; c.height = w * 2; }
+  const g = c.getContext('2d'), r = c.width / 2;
+  g.clearRect(0, 0, c.width, c.height);
+  if (op.modoActual === 'habitacion-sin' ) return;
+  g.lineWidth = r * 0.08;
+  for (let s = 0; s < SECT; s++) {
+    g.strokeStyle = sectores[s] ? '#3cf08a' : '#ffffff40';
+    g.beginPath(); g.arc(r, r, r * 0.9, (s / SECT) * 2 * Math.PI - Math.PI / 2 + 0.02, ((s + 1) / SECT) * 2 * Math.PI - Math.PI / 2 - 0.02); g.stroke();
+  }
+  if (angAhora != null) {
+    const a = angAhora - Math.PI / 2;
+    g.fillStyle = '#25e0ff'; g.beginPath(); g.arc(r + Math.cos(a) * r * 0.9, r + Math.sin(a) * r * 0.9, r * 0.07, 0, 7); g.fill();
+  }
+  const hechos = sectores.reduce((a, b) => a + b, 0);
+  $('#hTxt').textContent = hechos >= SECT ? '🎉 ¡Vuelta completa! Pulsa ✅ Terminar (o sigue por arriba y por abajo)'
+    : `${Math.round(hechos / SECT * 100)}% de la vuelta · ${msgModo()}`;
+}
+function msgModo() {
+  return op.modoActual === 'habitacion' ? 'gira despacio sobre ti' : op.modoActual === 'plato' ? 'deja que la figura gire' : 'camina alrededor despacio';
+}
+
+// ------------------------------------------------------------ IA de profundidad
+let est = null, RawImage = null;
+async function cargaIA() {
+  if (est) return;
+  $('#barra').style.display = 'block'; $('#nIA').textContent = '🧠 Descargando el cerebro de IA…';
+  const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1');
+  RawImage = T.RawImage; T.env.allowLocalModels = false;
+  const prog = p => {
+    if (p.status === 'progress' && p.total > 1e6) {
+      $('#barra i').style.width = (p.loaded / p.total * 100).toFixed(0) + '%';
+      $('#nIA').textContent = `🧠 Descargando el cerebro de IA… ${(p.loaded / 1e6).toFixed(1)} / ${(p.total / 1e6).toFixed(0)} MB`;
+    }
+  };
+  const ID = 'onnx-community/depth-anything-v2-small';
+  try {
+    if (!navigator.gpu) throw 0;
+    est = await T.pipeline('depth-estimation', ID, { device: 'webgpu', dtype: 'fp16', progress_callback: prog });
+  } catch (e) {
+    est = await T.pipeline('depth-estimation', ID, { device: 'wasm', dtype: 'q8', progress_callback: prog });
+  }
+  $('#nIA').textContent = '✅ Cerebro de IA listo';
+  $('#barra').style.display = 'none';
+}
+function ponCalidad() {
+  try {
+    const S = op.cal === 'buena' ? 518 : 266;
+    est.processor.image_processor.size = { width: S, height: S };
+  } catch (e) {}
+}
+
+// ------------------------------------------------------------ fuentes de imagen
+let fuente = null, stream = null, escaneando = false, pausa = false;
+const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+
+async function abreCamara() {
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: op.cam === 'selfie' ? 'user' : { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false
+  });
+  const v = $('#vid'); v.srcObject = stream; v.classList.toggle('espejo', op.cam === 'selfie');
+  await v.play().catch(() => {});
+  for (let i = 0; i < 50 && !v.videoWidth; i++) await sleep(100);
+  const tr = stream.getVideoTracks()[0];
+  const caps = tr.getCapabilities ? tr.getCapabilities() : {};
+  $('#bLinterna').style.display = caps.torch ? '' : 'none';
+  return v;
+}
+function paraCamara() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; $('#vid').srcObject = null;
+}
+let linterna = false;
+$('#bLinterna').onclick = async () => {
+  try {
+    linterna = !linterna;
+    await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: linterna }] });
+    $('#bLinterna').classList.toggle('sel', linterna);
+  } catch (e) { aviso('Este móvil no deja encender el flash desde la web'); }
+};
+
+// figura de prueba (para probar en el ordenador)
+let demo = null;
+function creaDemo() {
+  if (demo) return demo;
+  const c = document.createElement('canvas'); c.width = 360; c.height = 640;
+  const r = new THREE.WebGLRenderer({ canvas: c, antialias: true, preserveDrawingBuffer: true });
+  r.setClearColor(0x0b0f22);
+  const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(50, 360 / 640, 0.05, 10);
+  cam.position.set(0, 0.06, 0.35); cam.lookAt(0, 0, 0);
+  s.add(new THREE.AmbientLight(0xffffff, 0.45));
+  const l = new THREE.DirectionalLight(0xffffff, 1.1); l.position.set(0.5, 1, 1); s.add(l);
+  const g = new THREE.Group(); s.add(g);
+  const nudo = new THREE.Mesh(new THREE.TorusKnotGeometry(0.055, 0.018, 160, 24), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }));
+  const pg = nudo.geometry.attributes.position, cols = new Float32Array(pg.count * 3), col = new THREE.Color();
+  for (let i = 0; i < pg.count; i++) { col.setHSL((Math.atan2(pg.getY(i), pg.getX(i)) / (2 * Math.PI) + 1) % 1, 0.9, 0.55); col.toArray(cols, i * 3); }
+  nudo.geometry.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  g.add(nudo);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 40), new THREE.MeshStandardMaterial({ color: 0xffcc33 }));
+  base.position.y = -0.095; g.add(base);
+  demo = { canvas: c, dibuja(ang) { g.rotation.y = ang; r.render(s, cam); } };
+  return demo;
+}
+
+// ------------------------------------------------------------ convertir una foto + profundidad en puntos 3D
+// T = matriz cámara -> mundo. selfie no hace falta aquí (ya va dentro de T).
+async function procesaFoto(dibujable, T, opts) {
+  const sw = dibujable.videoWidth || dibujable.width, sh = dibujable.videoHeight || dibujable.height;
+  const L = op.cal === 'buena' ? 384 : 256;
+  const k = L / Math.max(sw, sh);
+  cv.width = Math.round(sw * k); cv.height = Math.round(sh * k);
+  cx.drawImage(dibujable, 0, 0, cv.width, cv.height);
+  const img = cx.getImageData(0, 0, cv.width, cv.height);
+  const out = await est(new RawImage(img.data, cv.width, cv.height, 4));
+  const dep = out.depth, dw = dep.width, dh = dep.height, dd = dep.data, ch = dep.channels || 1;
+  const w = cv.width, h = cv.height;
+  const f = (Math.max(w, h) / 2) / Math.tan(opts.fov / 2);
+  const zn = opts.zn, zf = opts.zf, iN = 1 / zn, iF = 1 / zf;
+  const e = T.elements, pts = [];
+  const paso = op.cal === 'buena' ? 2 : 2;
+  const D = (x, y) => dd[(y * dw + x) * ch] / 255;
+  for (let y = paso; y < dh - paso; y += paso) for (let x = paso; x < dw - paso; x += paso) {
+    const d = D(x, y);
+    // quitar "pelos" en los bordes (saltos grandes de profundidad)
+    if (Math.abs(d - D(x + paso, y)) > 0.05 || Math.abs(d - D(x, y + paso)) > 0.05 ||
+        Math.abs(d - D(x - paso, y)) > 0.05 || Math.abs(d - D(x, y - paso)) > 0.05) continue;
+    const z = 1 / (d * (iN - iF) + iF);
+    if (z > opts.corte) continue;
+    const px = x * w / dw, py = y * h / dh;
+    const X = (px - w / 2) / f * z, Y = -(py - h / 2) / f * z, Z = -z;
+    const ii = ((py | 0) * w + (px | 0)) * 4;
+    pts.push(
+      e[0] * X + e[4] * Y + e[8] * Z + e[12],
+      e[1] * X + e[5] * Y + e[9] * Z + e[13],
+      e[2] * X + e[6] * Y + e[10] * Z + e[14],
+      img.data[ii] / 255, img.data[ii + 1] / 255, img.data[ii + 2] / 255);
+  }
+  return new Float32Array(pts);
+}
+
+function opcionesProf() {
+  const Rr = $('#dist').value / 100;
+  const fov = (op.cam === 'selfie' ? 70 : 62) * DEG;
+  if (op.modoActual === 'habitacion') return { fov, zn: 0.6, zf: 6, corte: 5 };
+  return { fov, zn: Rr * 0.72, zf: Rr * 4, corte: Rr * 1.45, R: Rr };
+}
+// matriz cámara -> mundo para cada modo
+function matrizModo(angPlato) {
+  const o = opcionesProf();
+  if (op.modoActual === 'plato') {
+    const T = new THREE.Matrix4().makeRotationY(-angPlato).multiply(new THREE.Matrix4().makeTranslation(0, 0, o.R));
+    marcaAngulo(angPlato);
+    return T;
+  }
+  const M = rotCamara(op.cam === 'selfie');
+  const fwd = new THREE.Vector3(0, 0, -1).transformDirection(M);
+  if (op.modoActual === 'habitacion') { marcaAngulo(Math.atan2(fwd.x, -fwd.z)); return M; }
+  // objeto: la cámara está a distancia R del centro, mirándolo
+  marcaAngulo(Math.atan2(-fwd.x, fwd.z));
+  const pos = fwd.clone().multiplyScalar(-o.R);
+  return M.setPosition(pos);
+}
+
+// ------------------------------------------------------------ bucle de escaneo con IA
+async function empiezaIA(tipo, archivo) {
+  despiertaAudio();
+  op.modoActual = tipo === 'demo' || tipo === 'video' ? 'plato' : op.modo;
+  if (op.modoActual !== 'plato' && tipo === 'camara') await pidePermisoGiro();
+  $('#bIA').disabled = true; $('#bDemo').disabled = true;
+  try { await cargaIA(); }
+  catch (e) { $('#nIA').innerHTML = '<span class="mal">No se ha podido cargar la IA. ¿Hay internet?</span>'; $('#bIA').disabled = false; $('#bDemo').disabled = false; return; }
+  ponCalidad();
+  vs = op.modoActual === 'habitacion' ? 0.04 : 0.006;
+  if (!frames.length) { sectores = new Uint8Array(SECT); vista.primera = true; }
+
+  const v = $('#vid');
+  try {
+    if (tipo === 'camara') { await abreCamara(); }
+    else if (tipo === 'video') {
+      paraCamara(); v.srcObject = null; v.src = URL.createObjectURL(archivo); v.classList.remove('espejo');
+      await new Promise(r => v.onloadedmetadata = r); v.pause();
+      $('#bLinterna').style.display = 'none';
+    } else if (tipo === 'demo') {
+      paraCamara(); creaDemo(); v.srcObject = demo.canvas.captureStream(15); v.classList.remove('espejo'); v.play().catch(() => {});
+      $('#bLinterna').style.display = 'none';
+    }
+  } catch (e) {
+    aviso('No puedo abrir la cámara: dale permiso al navegador 📷', 5000);
+    $('#bIA').disabled = false; $('#bDemo').disabled = false; return;
+  }
+  $('#bIA').disabled = false; $('#bDemo').disabled = false;
+  pantalla('escaneo'); colocaRender($('#mini')); actualizaVista(true);
+  escaneando = true; pausa = false; $('#bPausa').textContent = '⏸️ Pausa';
+  const t0 = performance.now(), vuelta = +$('#vuelta').value, dir = 1;
+  let n = 0;
+  setTimeout(() => { if (escaneando && tipo === 'camara' && op.modoActual !== 'plato' && !ori.llega)
+    aviso('Este aparato no tiene giroscopio 😕 Usa «Plato giratorio».', 6000); }, 1500);
+
+  while (escaneando) {
+    if (pausa) { await sleep(150); pintaAnillo(); continue; }
+    let dib = v, ang = 0;
+    if (tipo === 'camara') { ang = (performance.now() - t0) / 1000 / vuelta * 2 * Math.PI * dir; }
+    else if (tipo === 'video') {
+      const N = op.cal === 'buena' ? 72 : 48;
+      if (n >= N) break;
+      const t = v.duration * n / N; v.currentTime = t;
+      await new Promise(r => { v.onseeked = r; setTimeout(r, 1500); });
+      ang = 2 * Math.PI * n / N;
+    } else if (tipo === 'demo') {
+      const N = 40; if (n >= N) break;
+      ang = 2 * Math.PI * n / N; demo.dibuja(ang); dib = demo.canvas;
+    }
+    const T = matrizModo(ang);
+    const pts = await procesaFoto(dib, T, opcionesProf());
+    if (!escaneando) break;
+    const nuevos = agregaFrame(pts);
+    vibraNuevo(nuevos);
+    actualizaVista(frames.length < 4);
+    pintaAnillo(); n++;
+    await sleep(10);
+  }
+  if (escaneando) terminaEscaneo();
+}
+
+function terminaEscaneo() {
+  escaneando = false; paraCamara();
+  if (navigator.vibrate) navigator.vibrate([60, 60, 120]);
+  pantalla('visor'); colocaRender($('#lienzo')); vista.primera = true;
+  ajustaDetalleUI(); actualizaVista(true);
+}
+$('#bIA').onclick = () => empiezaIA('camara');
+$('#bDemo').onclick = () => empiezaIA('demo');
+$('#fVid').onchange = e => { const f = e.target.files[0]; if (f) empiezaIA('video', f); e.target.value = ''; };
+$('#bPausa').onclick = () => { pausa = !pausa; $('#bPausa').textContent = pausa ? '▶️ Seguir' : '⏸️ Pausa'; };
+$('#bFin').onclick = () => terminaEscaneo();
+$('#bDeshacer').onclick = () => { if (frames.length) { frames.pop(); rehace(); actualizaVista(); aviso('↩️ Quitada la última foto', 1200); } };
+
+// ------------------------------------------------------------ MODO PROFUNDIDAD REAL (WebXR depth, Android ARCore)
+let xrActivo = false, xr = null;
+(async () => {
+  const n = $('#nXR');
+  const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let ok = false;
+  try { ok = navigator.xr && await navigator.xr.isSessionSupported('immersive-ar'); } catch (e) {}
+  if (ok) {
+    n.innerHTML = '<span class="ok">✅ Tu móvil tiene realidad aumentada.</span> Si también tiene sensor de profundidad, escaneará con medidas de verdad (en centímetros). Solo con la cámara de atrás.';
+    $('#bXR').disabled = false;
+  } else if (esIOS) {
+    n.innerHTML = '❌ En iPhone, Apple <b>no deja</b> que una web use el LiDAR. Usa la cámara + IA de abajo 👇 (o una app gratis como Scaniverse).';
+  } else {
+    n.innerHTML = '❌ Este aparato no tiene profundidad real para webs. Usa la cámara + IA de abajo 👇';
+  }
+})();
+
+$('#bXR').onclick = () => empiezaXR().catch(err => {
+  console.error(err);
+  aviso('😕 Tu móvil no deja usar el sensor de profundidad desde la web. Usa la cámara + IA.', 6000);
+  salXR();
+});
+
+async function empiezaXR() {
+  despiertaAudio();
+  op.modoActual = op.modo === 'habitacion' ? 'habitacion' : 'objeto';
+  const maxD = op.modoActual === 'habitacion' ? 4.5 : 1.2;
+  vs = op.modoActual === 'habitacion' ? 0.04 : 0.012;
+  if (!frames.length) vista.primera = true;
+  const ov = $('#xrOv'); ov.style.display = 'block';
+  const s = await navigator.xr.requestSession('immersive-ar', {
+    requiredFeatures: ['depth-sensing', 'local'],
+    optionalFeatures: ['camera-access', 'dom-overlay'],
+    domOverlay: { root: ov },
+    depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] }
+  });
+  const c = document.createElement('canvas');
+  const gl = c.getContext('webgl2', { xrCompatible: true, alpha: true });
+  await gl.makeXRCompatible();
+  const capa = new XRWebGLLayer(s, gl);
+  s.updateRenderState({ baseLayer: capa });
+  const ref = await s.requestReferenceSpace('local');
+  let bind = null; try { bind = new XRWebGLBinding(s, gl); } catch (e) {}
+  xr = { s, gl, ref, bind, capa, maxD, ultimo: 0, fb: gl.createFramebuffer(), prog: creaProgPuntos(gl), buf: gl.createBuffer(), nPts: 0 };
+  xrActivo = true; escaneando = true; pausa = false;
+  s.addEventListener('end', () => { xrActivo = false; ov.style.display = 'none'; terminaEscaneo(); });
+  s.requestAnimationFrame(enFrameXR);
+}
+function salXR() { $('#xrOv').style.display = 'none'; xrActivo = false; }
+$('#xPausa').onclick = () => { pausa = !pausa; $('#xPausa').textContent = pausa ? '▶️ Seguir' : '⏸️ Pausa'; };
+$('#xFin').onclick = () => { if (xr) xr.s.end(); };
+
+function creaProgPuntos(gl) {
+  const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, `#version 300 es
+    in vec3 p; in vec3 c; uniform mat4 P, V; out vec3 vc;
+    void main(){ gl_Position = P * V * vec4(p,1.0); gl_PointSize = 4.0; vc = c; }`));
+  gl.attachShader(p, sh(gl.FRAGMENT_SHADER, `#version 300 es
+    precision mediump float; in vec3 vc; out vec4 o; void main(){ o = vec4(vc,0.85); }`));
+  gl.linkProgram(p); return p;
+}
+const _invP = new THREE.Matrix4(), _M = new THREE.Matrix4(), _v = new THREE.Vector4();
+function capturaXR(frame, view) {
+  const di = frame.getDepthInformation(view); if (!di) return 0;
+  const gl = xr.gl;
+  // colores de la cámara (si el móvil lo permite)
+  let pix = null, cw = 0, chh = 0;
+  if (xr.bind && view.camera) {
+    try {
+      const tex = xr.bind.getCameraImage(view.camera);
+      cw = view.camera.width; chh = view.camera.height;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, xr.fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      pix = new Uint8Array(cw * chh * 4);
+      gl.readPixels(0, 0, cw, chh, gl.RGBA, gl.UNSIGNED_BYTE, pix);
+    } catch (e) { pix = null; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, xr.capa.framebuffer);
+  }
+  _invP.fromArray(view.projectionMatrix).invert();
+  _M.fromArray(view.transform.matrix);
+  const pts = [], NX = 72, NY = 96;
+  for (let iy = 0; iy < NY; iy++) for (let ix = 0; ix < NX; ix++) {
+    const u = (ix + 0.5) / NX, v = (iy + 0.5) / NY;
+    let z; try { z = di.getDepthInMeters(u, v); } catch (e) { continue; }
+    if (!z || z > xr.maxD) continue;
+    _v.set(2 * u - 1, 1 - 2 * v, -1, 1).applyMatrix4(_invP);
+    _v.multiplyScalar(1 / _v.w);
+    const k = z / -_v.z;
+    _v.set(_v.x * k, _v.y * k, -z, 1).applyMatrix4(_M);
+    let r, g, b;
+    if (pix) {
+      const px = Math.min(cw - 1, (u * cw) | 0), py = Math.min(chh - 1, ((1 - v) * chh) | 0), q = (py * cw + px) * 4;
+      r = pix[q] / 255; g = pix[q + 1] / 255; b = pix[q + 2] / 255;
+    } else {                                   // sin colores: arcoíris por altura
+      const cc = new THREE.Color().setHSL(((_v.y * 2) % 1 + 1) % 1, 0.8, 0.55); r = cc.r; g = cc.g; b = cc.b;
+    }
+    pts.push(_v.x, _v.y, _v.z, r, g, b);
+  }
+  const a = new Float32Array(pts);
+  const nuevos = agregaFrame(a);
+  // subir los puntos para verlos encima de la imagen real
+  const L = visibles(), n = Math.min(L.length, 200000), buf = new Float32Array(n * 6);
+  for (let q = 0; q < n; q++) { const e = L[q];
+    buf[q * 6] = (e[4] + 0.5) * vs; buf[q * 6 + 1] = (e[5] + 0.5) * vs; buf[q * 6 + 2] = (e[6] + 0.5) * vs;
+    buf[q * 6 + 3] = e[0] / e[3]; buf[q * 6 + 4] = e[1] / e[3]; buf[q * 6 + 5] = e[2] / e[3]; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, xr.buf); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.DYNAMIC_DRAW);
+  xr.nPts = n;
+  $('#xTxt').textContent = `${n.toLocaleString('es')} cubitos · ${frames.length} fotos`;
+  return nuevos;
+}
+function enFrameXR(t, frame) {
+  const s = frame.session; s.requestAnimationFrame(enFrameXR);
+  const pose = frame.getViewerPose(xr.ref); if (!pose) return;
+  const gl = xr.gl;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, xr.capa.framebuffer);
+  gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  for (const view of pose.views) {
+    if (!pausa && t - xr.ultimo > 280) {
+      xr.ultimo = t;
+      try { vibraNuevo(capturaXR(frame, view)); } catch (e) { console.warn(e); }
+    }
+    const vp = xr.capa.getViewport(view); gl.viewport(vp.x, vp.y, vp.width, vp.height);
+    if (xr.nPts) {
+      gl.useProgram(xr.prog);
+      gl.uniformMatrix4fv(gl.getUniformLocation(xr.prog, 'P'), false, view.projectionMatrix);
+      gl.uniformMatrix4fv(gl.getUniformLocation(xr.prog, 'V'), false, view.transform.inverse.matrix);
+      gl.bindBuffer(gl.ARRAY_BUFFER, xr.buf);
+      const lp = gl.getAttribLocation(xr.prog, 'p'), lc = gl.getAttribLocation(xr.prog, 'c');
+      gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 24, 0);
+      gl.enableVertexAttribArray(lc); gl.vertexAttribPointer(lc, 3, gl.FLOAT, false, 24, 12);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.drawArrays(gl.POINTS, 0, xr.nPts);
+    }
+  }
+}
+
+// ------------------------------------------------------------ visor: botones
+function ajustaDetalleUI() {
+  $('#det').value = Math.round(vs * 1000);
+  $('#vDet').textContent = (vs * 100).toFixed(1) + ' cm por cubito';
+}
+$('#det').oninput = () => { vs = $('#det').value / 1000; $('#vDet').textContent = (vs * 100).toFixed(1) + ' cm por cubito'; };
+$('#det').onchange = () => { rehace(); actualizaVista(); };
+$('#tam').oninput = () => $('#vTam').textContent = $('#tam').value + ' cm';
+$('#limpia').onchange = () => actualizaVista();
+$('#bVer').onclick = () => { verCubos = !verCubos; $('#bVer').classList.toggle('sel', verCubos); actualizaVista(); };
+$('#bGiro').onclick = () => { giroAuto = !giroAuto; $('#bGiro').classList.toggle('sel', giroAuto); };
+$('#bMas').onclick = () => pantalla('inicio');
+$('#bNuevo').onclick = () => { frames = []; V = new Map(); sectores = new Uint8Array(SECT); actualizaVista(); pantalla('inicio'); };
+
+// ------------------------------------------------------------ exportar
+// sólido en coordenadas de impresora: X = x, Y = -z, Z = y (Z hacia arriba)
+function solido() {
+  const S = new Map();
+  for (const e of visibles()) {
+    const I = e[4], J = -e[6], Kk = e[5];
+    S.set(clave(I, J, Kk), [I, J, Kk, e[0] / e[3], e[1] / e[3], e[2] / e[3]]);
+  }
+  if ($('#gordo').checked) {
+    const extra = [];
+    for (const v of S.values()) for (const [a, b, c] of DIRS) {
+      const k = clave(v[0] + a, v[1] + b, v[2] + c);
+      if (!S.has(k)) extra.push([k, [v[0] + a, v[1] + b, v[2] + c, v[3], v[4], v[5]]]);
+    }
+    for (const [k, v] of extra) if (!S.has(k)) S.set(k, v);
+  }
+  return S;
+}
+const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+// 4 esquinas de cada cara, con el orden girado hacia fuera
+const CARAS = DIRS.map(d => {
+  const ax = d.findIndex(x => x), o1 = (ax + 1) % 3, o2 = (ax + 2) % 3;
+  const cs = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([a, b]) => { const p = [0, 0, 0]; p[ax] = d[ax] > 0 ? 1 : 0; p[o1] = a; p[o2] = b; return p; });
+  const u = cs[1].map((x, i) => x - cs[0][i]), w = cs[2].map((x, i) => x - cs[0][i]);
+  const cr = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  if (cr[0] * d[0] + cr[1] * d[1] + cr[2] * d[2] < 0) cs.reverse();
+  return { d, cs };
+});
+function medidas(S) {
+  const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (const v of S.values()) for (let i = 0; i < 3; i++) { if (v[i] < mn[i]) mn[i] = v[i]; if (v[i] + 1 > mx[i]) mx[i] = v[i] + 1; }
+  const ext = Math.max(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]);
+  const esc = $('#tam').value * 10 / ext;                 // mm por cubito
+  const off = [-(mn[0] + mx[0]) / 2, -(mn[1] + mx[1]) / 2, -mn[2]];
+  return { esc, off };
+}
+function caras(S, cada) {
+  for (const v of S.values()) for (const f of CARAS) {
+    if (S.has(clave(v[0] + f.d[0], v[1] + f.d[1], v[2] + f.d[2]))) continue;
+    cada(v, f);
+  }
+}
+function descarga(blob, nombre) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+}
+const nombreArchivo = ext => 'escaneo-lumimarc-' + new Date().toLocaleString('sv').slice(0, 16).replace(/[: ]/g, '-') + '.' + ext;
+function hayAlgo() { if (!V.size) { aviso('Primero escanea algo 🙂'); return false; } return true; }
+
+$('#bSTL').onclick = () => {
+  if (!hayAlgo()) return;
+  const S = solido(), { esc, off } = medidas(S);
+  let n = 0; caras(S, () => n += 2);
+  const dv = new DataView(new ArrayBuffer(84 + n * 50));
+  const cab = 'Escaner 3D Lumimarc - COLOR=VisCAM';
+  for (let i = 0; i < cab.length; i++) dv.setUint8(i, cab.charCodeAt(i));
+  dv.setUint32(80, n, true);
+  let o = 84;
+  caras(S, (v, f) => {
+    const col = 0x8000 | (Math.round(v[3] * 31) << 10) | (Math.round(v[4] * 31) << 5) | Math.round(v[5] * 31);
+    const P = f.cs.map(c => [(v[0] + c[0] + off[0]) * esc, (v[1] + c[1] + off[1]) * esc, (v[2] + c[2] + off[2]) * esc]);
+    for (const tri of [[0, 1, 2], [0, 2, 3]]) {
+      dv.setFloat32(o, f.d[0], true); dv.setFloat32(o + 4, f.d[1], true); dv.setFloat32(o + 8, f.d[2], true); o += 12;
+      for (const t of tri) { dv.setFloat32(o, P[t][0], true); dv.setFloat32(o + 4, P[t][1], true); dv.setFloat32(o + 8, P[t][2], true); o += 12; }
+      dv.setUint16(o, col, true); o += 2;
+    }
+  });
+  descarga(new Blob([dv.buffer], { type: 'model/stl' }), nombreArchivo('stl'));
+  aviso('⬇️ STL descargado');
+};
+$('#bOBJ').onclick = () => {
+  if (!hayAlgo()) return;
+  const S = solido(), { esc, off } = medidas(S);
+  const idx = new Map(), vtx = [], fcs = [];
+  const vert = (x, y, z, v) => {
+    const k = clave(x, y, z); let i = idx.get(k);
+    if (!i) { i = idx.size + 1; idx.set(k, i);
+      vtx.push(`v ${((x + off[0]) * esc).toFixed(3)} ${((y + off[1]) * esc).toFixed(3)} ${((z + off[2]) * esc).toFixed(3)} ${v[3].toFixed(3)} ${v[4].toFixed(3)} ${v[5].toFixed(3)}`); }
+    return i;
+  };
+  caras(S, (v, f) => {
+    const q = f.cs.map(c => vert(v[0] + c[0], v[1] + c[1], v[2] + c[2], v));
+    fcs.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`);
+  });
+  descarga(new Blob(['# Escaner 3D Lumimarc (mm)\n', vtx.join('\n'), '\n', fcs.join('\n'), '\n'], { type: 'text/plain' }), nombreArchivo('obj'));
+  aviso('⬇️ OBJ descargado');
+};
+$('#bPLY').onclick = () => {
+  if (!hayAlgo()) return;
+  const L = visibles(), lin = [];
+  for (const e of L) lin.push(`${((e[4] + .5) * vs).toFixed(4)} ${((e[5] + .5) * vs).toFixed(4)} ${((e[6] + .5) * vs).toFixed(4)} ${Math.round(255 * Math.min(1, e[0] / e[3]))} ${Math.round(255 * Math.min(1, e[1] / e[3]))} ${Math.round(255 * Math.min(1, e[2] / e[3]))}`);
+  const cab = `ply\nformat ascii 1.0\nelement vertex ${L.length}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n`;
+  descarga(new Blob([cab, lin.join('\n'), '\n'], { type: 'text/plain' }), nombreArchivo('ply'));
+  aviso('⬇️ PLY descargado');
+};
+window.__escaner = { get frames() { return frames; }, get V() { return V; } };
+</script>
+</body>
+</html>

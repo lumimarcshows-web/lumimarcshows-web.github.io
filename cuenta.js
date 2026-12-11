@@ -288,6 +288,9 @@
     // 📞 Respondedor IA (pedidos de comida por teléfono, en el ordenador). La clave de Gemini se queda en el navegador.
     var resp = el("a", "btn oro lm-ancho", "📞 " + T("respondedor", "Respondedor IA"));
     resp.href = "/respondedor-ia/"; resp.target = "_blank"; resp.rel = "noopener"; c.appendChild(resp);
+    // 📸 Escáner 3D (cámara + IA o sensor de profundidad del móvil, todo se queda en el móvil)
+    var esc3 = el("a", "btn oro lm-ancho", "📸 " + T("escaner3d", "Escáner 3D"));
+    esc3.href = "/escaner-3d/"; esc3.target = "_blank"; esc3.rel = "noopener"; c.appendChild(esc3);
     c.appendChild(el("div", "lm-sub", T("info_marc", "Tu versión con 📤 Publicar y 🌐 Editar web está en tu OneDrive privado. La música llega sola con OneDrive.")));
     // descargas de la versión de Marc (cifradas en la web; la clave solo la puede leer el administrador en Firestore)
     var cd = el("div", "lm-marc-desc");
