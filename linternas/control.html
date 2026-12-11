@@ -83,6 +83,7 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
         <button id="bGuardar">💾 Guardar archivo</button>
         <label class="btn" for="fShow">📂 Abrir archivo</label><input type="file" id="fShow" accept=".json,application/json" hidden>
         <button id="bBorrar">🗑️ Borrar coreografía</button>
+        <button id="bWiz">🎄 Cargar Wizards in Winter</button>
       </div>
       <div id="lista"></div>
     </div>
@@ -115,7 +116,7 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="/karaoke/qr.js?v=20261128a"></script>
-<script src="/linternas/comun.js?v=20261211a"></script>
+<script src="/linternas/comun.js?v=20261211b"></script>
 <script>
 (function () {
   "use strict";
@@ -129,7 +130,7 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
     }).catch(function () { $("sinPermiso").hidden = false; $("todo").hidden = true });
   });
 
-  var est = { pos: {}, num: {}, total: 0, abierto: true, cue: null };
+  var est = { pos: {}, num: {}, total: 0, abierto: true, cue: null, programa: null };
   var moviles = {}, sitioUsado = {};              // id -> datos
   var op = { color: "#ffffff", vel: 1, soloPantalla: false, ef: "off" };
 
@@ -142,7 +143,7 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
     L.sincroniza(L.ESTADO).then(function (m) { console.log("reloj", m) });
     L.ESTADO.onSnapshot(function (s) {
       var d = s.data() || {};
-      est.pos = d.pos || {}; est.num = d.num || {}; est.total = d.total || 0; est.cue = d.cue || null;
+      est.pos = d.pos || {}; est.num = d.num || {}; est.total = d.total || 0; est.cue = d.cue || null; est.programa = d.programa || null;
       est.abierto = d.abierto !== false; pintaAbierto();
     });
     L.MOVILES.onSnapshot(function (q) {
@@ -225,8 +226,9 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
     var act = activos();
     act.forEach(function (id) {
       var p = est.pos[id] || [0.5, 0.5], n = est.num[id] || 0, mv = moviles[id];
-      var lv = est.abierto ? L.nivel(est.cue, { x: p[0], y: p[1], i: n - 1, n: est.total || 1, id: id }, t) : 0;
-      var x = p[0] * W, y = p[1] * H, col = (est.cue && est.cue.color) || "#fff";
+      var cAhora = L.activo(est.programa, t) ? L.cueEn(est.programa, t) : est.cue;
+      var lv = est.abierto ? L.nivel(cAhora, { x: p[0], y: p[1], i: n - 1, n: est.total || 1, id: id }, t) : 0;
+      var x = p[0] * W, y = p[1] * H, col = (cAhora && cAhora.color) || "#fff";
       if (lv > 0.5) { var gr = g.createRadialGradient(x, y, 0, x, y, 70); gr.addColorStop(0, col); gr.addColorStop(1, "transparent"); g.fillStyle = gr; g.fillRect(x - 70, y - 70, 140, 140) }
       g.fillStyle = lv > 0.5 ? col : "#333"; g.fillRect(x - 16, y - 28, 32, 56);
       g.strokeStyle = arrastra === id ? "#25e0ff" : "#888"; g.lineWidth = 3; g.strokeRect(x - 16, y - 28, 32, 56);
@@ -324,23 +326,39 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
     $("bGrabar").textContent = grabando ? "⏺️ GRABANDO… (pulsa para acabar)" : "⏺️ Grabar (pulsa efectos mientras suena)";
     if (grabando) $("au").play();
   };
+  // ▶️ el show entero se manda UNA vez a los móviles y cada uno lo toca solo con el reloj del servidor
+  function limpia(c) { var o = {}; Object.keys(c).forEach(function (k) { if (c[k] !== undefined && c[k] !== null && k !== "antes") o[k] = c[k] }); return o }
+  function mandaPrograma(cues, desde, retraso, duracion) {
+    var lista = cues.map(limpia).sort(function (a, b) { return a.t - b.t });
+    var dur = duracion || ((lista.length ? lista[lista.length - 1].t : 0) + 5);
+    est.programa = { cues: lista, inicio: L.ahora() + retraso - desde * 1000, duracion: dur };
+    return guarda({ programa: est.programa });
+  }
+  function paraPrograma() { est.programa = null; guarda({ programa: null }); manda("off", null, 0) }
   $("bShow").onclick = function () {
     if (!$("au").src) return avisa("Primero elige una canción 🎵");
-    if (!show.length) return avisa("La coreografía está vacía: primero ⏺️ Grabar.");
+    if (!show.length) return avisa("La coreografía está vacía: primero ⏺️ Grabar o 🎄 carga Wizards.");
     grabando = false; $("bGrabar").classList.remove("sel");
-    var au = $("au"); au.currentTime = 0; sig = 0; reproduciendo = true; au.play();
+    var au = $("au"); au.pause(); au.currentTime = 0; reproduciendo = true;
+    mandaPrograma(show, 0, 1500, au.duration || 0);
+    setTimeout(function () { au.play() }, 1500);
+    avisa("▶️ ¡Show en marcha! Los móviles lo tocan solos.");
   };
-  $("bParar").onclick = function () { reproduciendo = false; grabando = false; $("bGrabar").classList.remove("sel"); $("au").pause(); manda("off", null, 0) };
-  $("au").addEventListener("seeked", function () { var t = $("au").currentTime; sig = 0; while (sig < show.length && show[sig].t < t) sig++ });
-  $("au").addEventListener("ended", function () { if (reproduciendo) { reproduciendo = false; manda("off") } });
-  setInterval(function () {
-    if (!reproduciendo || $("au").paused) return;
-    var t = $("au").currentTime;
-    while (sig < show.length && show[sig].t - 0.4 <= t) {
-      var c = show[sig++]; op.color = c.color; op.vel = c.vel; op.soloPantalla = !!c.soloPantalla;
-      var g0 = grabando; grabando = false; manda(c.ef, null, Math.max(0, (c.t - t) * 1000)); grabando = g0;
-    }
-  }, 20);
+  $("bParar").onclick = function () { reproduciendo = false; grabando = false; $("bGrabar").classList.remove("sel"); $("au").pause(); paraPrograma() };
+  $("au").addEventListener("ended", function () { if (reproduciendo) { reproduciendo = false; paraPrograma() } });
+  $("bWiz").onclick = function () {
+    fetch("/linternas/shows/wizards.json", { cache: "no-store" }).then(function (r) { return r.json() }).then(function (j) {
+      show = j.cues; pintaShow(); avisa("🎄 Cargado Wizards in Winter (" + show.length + " efectos). Elige la canción «wizards in winter.mp3» y pulsa ▶️.");
+    }).catch(function () { avisa("⚠️ No he podido cargar Wizards") });
+  };
+  // 🎂 Desde la web «Show cumple Lola» (la que abre esta ventana): ella toca la música y nos manda el show
+  window.addEventListener("message", function (e) {
+    if (!e.data || !e.data.lumiLola || e.source !== window.opener) return;
+    if (e.data.lumiLola === "programa" && Array.isArray(e.data.cues)) {
+      mandaPrograma(e.data.cues, +e.data.desde || 0, +e.data.en || 1500, +e.data.duracion || 0);
+      avisa("🎂 Show cumple Lola en marcha (" + e.data.cues.length + " efectos)");
+    } else if (e.data.lumiLola === "parar") paraPrograma();
+  });
   $("bGuardar").onclick = function () {
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ cancion: $("nCan").textContent, cues: show }, null, 1)], { type: "application/json" }));
     a.download = "show-linternas.json"; a.click();

@@ -50,7 +50,7 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-<script src="/linternas/comun.js?v=20261211a"></script>
+<script src="/linternas/comun.js?v=20261211b"></script>
 <script>
 (function () {
   "use strict";
@@ -123,9 +123,9 @@ video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
   function bucle() {
     var luz = $("luz");
     setInterval(function () {
-      var c = est.cue || null, pos = (est.pos || {})[id] || [0.5, 0.5], num = (est.num || {})[id];
+      var ya = L.ahora(), c = L.activo(est.programa, ya) ? L.cueEn(est.programa, ya) : (est.cue || null), pos = (est.pos || {})[id] || [0.5, 0.5], num = (est.num || {})[id];
       var m = { x: pos[0], y: pos[1], i: num != null ? num - 1 : 0, n: est.total || 1, id: id };
-      var n = est.abierto === false ? 0 : L.nivel(c, m, L.ahora());
+      var n = est.abierto === false ? 0 : L.nivel(c, m, ya);
       var col = (c && c.color) || "#ffffff";
       luz.style.backgroundColor = n > 0.5 ? col : "#000";
       linterna(n > 0.5 && !(c && c.soloPantalla));
