@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>🔦 Show de Linternas · Lumimarc</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font:17px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#luz{position:fixed;inset:0;background:#000;transition:background-color .06s linear}
+#ent{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;background:radial-gradient(circle at 50% 30%,#1d2a7a,#000 70%)}
+#ent h1{font-size:34px;line-height:1.1;margin:0 0 10px}
+#ent p{max-width:420px;color:#c8d0ff;margin:6px 0}
+#bUnir{margin-top:22px;font:inherit;font-size:22px;font-weight:700;border:0;border-radius:18px;padding:18px 28px;background:linear-gradient(90deg,#25e0ff,#ff3fb4);color:#09091a;min-width:260px}
+.av{font-size:14px;color:#ffd27a;margin-top:18px}
+#info{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;font-size:14px;color:#fff8;pointer-events:none;mix-blend-mode:difference}
+#num{position:fixed;top:max(14px,env(safe-area-inset-top));left:0;right:0;text-align:center;font-size:64px;font-weight:800;color:#fff3;pointer-events:none;mix-blend-mode:difference}
+#sitio{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;background:#05071a;text-align:center;z-index:3}
+#sala{width:min(90vw,520px);aspect-ratio:16/10;border:3px solid #25e0ff;border-radius:14px;position:relative;background:#0d1440;touch-action:none}
+#sala .tele{position:absolute;left:30%;right:30%;top:-3px;height:14px;background:#25e0ff;border-radius:0 0 6px 6px;font-size:11px;color:#041022;font-weight:700}
+#sala .yo{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:#ff3fb4;display:none}
+#sitio button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:14px 22px;background:#25e0ff;color:#041022}
+#sitio .bajo{background:#27306a;color:#fff}
+video{position:fixed;width:1px;height:1px;opacity:0;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="luz"></div>
+<div id="num"></div>
+<div id="info"></div>
+<div id="sitio">
+  <h2 style="margin:0">📍 ¿Dónde estás?</h2>
+  <p style="margin:0;color:#c8d0ff">Toca en el dibujo de la sala el sitio donde estás tú (la tele está arriba).</p>
+  <div id="sala"><div class="tele">TELE</div><div class="yo" id="yoP"></div></div>
+  <div><button id="bSitioOk" disabled>✅ Estoy aquí</button> <button id="bSitioNo" class="bajo">Saltar</button></div>
+</div>
+<video id="v" playsinline muted></video>
+
+<div id="ent">
+  <h1>🔦 Show de Linternas<br>Lumimarc</h1>
+  <p>Tu móvil va a formar parte del show de luces: su linterna y su pantalla se encenderán a la vez que las de todos los demás. ✨</p>
+  <p>Pulsa el botón, <b>deja que use la cámara</b> (solo para encender la linterna: no se graba nada) y deja el móvil con la pantalla mirando a la gente.</p>
+  <button id="bUnir">✨ Unirme al show</button>
+  <p class="av">⚠️ Habrá luces que parpadean. Si te molestan las luces que parpadean, mejor mira sin participar.</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/linternas/comun.js?v=20261211a"></script>
+<script>
+(function () {
+  "use strict";
+  var L = window.LL, $ = function (i) { return document.getElementById(i) };
+  // identificador de este móvil (se queda guardado)
+  var id = null;
+  try { id = localStorage.lumiLinternaId } catch (e) {}
+  if (!id) { id = "m" + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); try { localStorage.lumiLinternaId = id } catch (e) {} }
+  var yo = L.MOVILES.doc(id);
+  var tipo = /iPhone|iPad|iPod/.test(navigator.userAgent) ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Otro";
+
+  var pista = null, linternaOk = false, linternaAhora = null, est = {}, cerrojo = null;
+
+  function pideCerrojo() {           // que la pantalla no se apague
+    try { if (navigator.wakeLock) navigator.wakeLock.request("screen").then(function (w) { cerrojo = w }).catch(function () {}) } catch (e) {}
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { pideCerrojo(); enciendeCamara() } });
+
+  function enciendeCamara() {
+    if (pista && pista.readyState === "live") return Promise.resolve();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.resolve();
+    return navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false }).then(function (s) {
+      pista = s.getVideoTracks()[0]; var v = $("v"); v.srcObject = s; v.play().catch(function () {});
+      linternaAhora = null;
+      // ¿deja encender la linterna? (probamos un momento)
+      return new Promise(function (r) { setTimeout(r, 400) }).then(function () {
+        return pista.applyConstraints({ advanced: [{ torch: true }] }).then(function () {
+          linternaOk = true; return pista.applyConstraints({ advanced: [{ torch: false }] });
+        }).catch(function () { linternaOk = false });
+      });
+    }).catch(function () { linternaOk = false });
+  }
+  function linterna(on) {
+    if (!linternaOk || !pista || on === linternaAhora) return;
+    linternaAhora = on;
+    pista.applyConstraints({ advanced: [{ torch: on }] }).catch(function () {});
+  }
+
+  $("bUnir").onclick = function () {
+    $("bUnir").disabled = true; $("bUnir").textContent = "⏳ Un momento…";
+    pideCerrojo();
+    enciendeCamara().then(function () {
+      $("ent").style.display = "none";
+      try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(function () {}) } catch (e) {}
+      return L.sincroniza(yo, { tipo: tipo, linterna: linternaOk, visto: L.FV.serverTimestamp(), ancho: screen.width, alto: screen.height, ver: 1 });
+    }).then(function () {
+      escucha(); bucle(); pideSitio();
+      setInterval(function () { yo.set({ visto: L.FV.serverTimestamp(), linterna: linternaOk }, { merge: true }).catch(function () {}) }, 20000);
+      setInterval(function () { L.sincroniza(yo).catch(function () {}) }, 120000);
+    }).catch(function (e) {
+      console.warn(e);
+      $("ent").style.display = "flex"; $("bUnir").disabled = false; $("bUnir").textContent = "🔁 Probar otra vez";
+      $("info").textContent = "No me puedo conectar. ¿Tienes internet?";
+    });
+  };
+
+  function pideSitio() {
+    var sala = $("sala"), p = null; $("sitio").style.display = "flex";
+    sala.onpointerdown = function (e) {
+      var r = sala.getBoundingClientRect(); p = [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))];
+      $("yoP").style.display = "block"; $("yoP").style.left = (p[0] * 100) + "%"; $("yoP").style.top = (p[1] * 100) + "%"; $("bSitioOk").disabled = false;
+    };
+    $("bSitioOk").onclick = function () { if (p) yo.set({ sitio: p }, { merge: true }).catch(function () {}); $("sitio").style.display = "none" };
+    $("bSitioNo").onclick = function () { $("sitio").style.display = "none" };
+  }
+  function escucha() {
+    L.ESTADO.onSnapshot(function (s) { est = s.data() || {}; }, function (e) { console.warn(e) });
+  }
+
+  function bucle() {
+    var luz = $("luz");
+    setInterval(function () {
+      var c = est.cue || null, pos = (est.pos || {})[id] || [0.5, 0.5], num = (est.num || {})[id];
+      var m = { x: pos[0], y: pos[1], i: num != null ? num - 1 : 0, n: est.total || 1, id: id };
+      var n = est.abierto === false ? 0 : L.nivel(c, m, L.ahora());
+      var col = (c && c.color) || "#ffffff";
+      luz.style.backgroundColor = n > 0.5 ? col : "#000";
+      linterna(n > 0.5 && !(c && c.soloPantalla));
+      $("num").textContent = num != null ? num : "";
+      $("info").textContent = est.abierto === false ? "⏸️ El show está en pausa" : (linternaOk ? "🔦 Conectado · linterna lista" : "📱 Conectado · usaré la pantalla");
+    }, 40);
+  }
+})();
+</script>
+</body>
+</html>

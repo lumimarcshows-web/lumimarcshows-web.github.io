@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎛️ Control Show de Linternas · Lumimarc</title>
+<link rel="icon" href="/favicon.ico?v=2" sizes="any">
+<style>
+:root{--bg:#070b1f;--pan:#121a3a;--ink:#eef2ff;--mut:#9aa6d6;--ac:#25e0ff;--ac2:#ff3fb4;--ok:#3cf08a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;background:#0b1130;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0;flex:1}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:12px;padding:12px;max-width:1500px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--pan);border-radius:14px;padding:12px}
+.card h2{font-size:16px;margin:0 0 8px}
+.fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:9px 12px;min-height:40px;background:#27306a;color:var(--ink);cursor:pointer}
+button.sel{background:var(--ac);color:#041022}
+button:focus-visible{outline:3px solid var(--ac)}
+button.verde{background:var(--ok);color:#03210f}
+button.rojo{background:#ff4d6d;color:#fff}
+.efs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.efs button{position:relative;text-align:left}
+.efs kbd{position:absolute;right:6px;top:4px;font-size:11px;opacity:.6}
+.cols button{width:40px;height:40px;border-radius:50%;padding:0;border:3px solid transparent}
+.cols button.sel{border-color:#fff}
+#mapa{width:100%;aspect-ratio:16/9;background:#000;border-radius:12px;display:block;touch-action:none;cursor:grab}
+.nota{font-size:13px;color:var(--mut)}
+#lista{max-height:220px;overflow:auto;font-size:13px}
+#lista div{display:flex;gap:6px;align-items:center;padding:2px 0;border-bottom:1px solid #ffffff12}
+#lista div span{flex:1}
+#lista button{min-height:28px;padding:2px 8px}
+#qrGrande{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20;color:#fff;text-align:center}
+#qrGrande canvas{width:min(70vh,80vw);height:min(70vh,80vw);border-radius:16px}
+#qrGrande h2{font-size:40px;margin:10px}
+#sinPermiso{padding:40px;text-align:center}
+input[type=range]{flex:1;min-width:120px}
+video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="sinPermiso" hidden>
+  <h2>🔒 Solo Marc</h2>
+  <p>Inicia sesión en <a href="/" style="color:#25e0ff">lumimarcshows.com</a> con tu cuenta y vuelve a esta página.</p>
+</div>
+<div id="todo" hidden>
+<header>
+  <h1>🔦 Show de Linternas · Control</h1>
+  <span id="cuenta">0 móviles</span>
+  <button id="bAbierto" class="verde">▶️ Show activo</button>
+  <button id="bQR">📺 Enseñar QR</button>
+</header>
+<main>
+  <section>
+    <div class="card">
+      <h2>🗺️ Mapa en directo <span class="nota">(arrastra los puntos para ponerlos donde están de verdad)</span></h2>
+      <canvas id="mapa" width="1280" height="720"></canvas>
+      <div class="fila" style="margin-top:8px">
+        <button id="bCal">📷 Colocar con la cámara</button>
+        <button id="bFilas">▦ Ordenar en cuadrícula</button>
+        <button id="bLinea">➖ Ordenar en fila</button>
+        <button id="bNumera">🔢 Numerar de izquierda a derecha</button>
+        <button id="bLimpia">🧹 Quitar los que se fueron</button>
+      </div>
+      <p class="nota" id="nCal">📷 Pon la cámara del ordenador mirando a los móviles. Cada móvil se encenderá solo un momento y la cámara verá dónde está.</p>
+      <video id="cam" playsinline muted></video>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>🎵 Show con canción (coreografía hecha a mano)</h2>
+      <div class="fila">
+        <label class="btn" for="fCan">🎵 Elegir canción</label><input type="file" id="fCan" accept="audio/*" hidden>
+        <span id="nCan" class="nota">sin canción</span>
+      </div>
+      <audio id="au" controls style="width:100%;margin-top:6px"></audio>
+      <div class="fila" style="margin-top:6px">
+        <button id="bGrabar">⏺️ Grabar (pulsa efectos mientras suena)</button>
+        <button id="bShow" class="verde">▶️ Reproducir show</button>
+        <button id="bParar" class="rojo">⏹️ Parar</button>
+      </div>
+      <div class="fila" style="margin-top:6px">
+        <button id="bGuardar">💾 Guardar archivo</button>
+        <label class="btn" for="fShow">📂 Abrir archivo</label><input type="file" id="fShow" accept=".json,application/json" hidden>
+        <button id="bBorrar">🗑️ Borrar coreografía</button>
+      </div>
+      <div id="lista"></div>
+    </div>
+  </section>
+  <section>
+    <div class="card">
+      <h2>✨ Efectos <span class="nota">(o pulsa las teclas)</span></h2>
+      <div class="efs" id="efs"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>🎨 Color de las pantallas</h2>
+      <div class="fila cols" id="cols"></div>
+      <label class="fila" style="margin-top:10px">⏱️ Velocidad <input type="range" id="vel" min="0.2" max="3" step="0.1" value="1"> <span id="vVel">1</span>/s</label>
+      <label class="fila" style="margin-top:6px"><input type="checkbox" id="soloP"> 📱 Solo pantallas (sin linterna)</label>
+      <p class="nota">⚠️ Máximo 3 destellos por segundo, para que nadie se maree.</p>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <h2>📱 Móviles conectados</h2>
+      <div id="moviles" class="nota"></div>
+      <canvas id="qr" width="220" height="220" style="margin-top:8px;border-radius:10px"></canvas>
+      <p class="nota">lumimarcshows.com/linternas</p>
+    </div>
+  </section>
+</main>
+</div>
+<div id="qrGrande"><h2>🔦 ¡Únete al show de luces!</h2><canvas id="qrG" width="800" height="800"></canvas><h2>lumimarcshows.com/linternas</h2><p>(toca la pantalla para cerrar)</p></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="/karaoke/qr.js?v=20261128a"></script>
+<script src="/linternas/comun.js?v=20261211a"></script>
+<script>
+(function () {
+  "use strict";
+  var L = window.LL, $ = function (i) { return document.getElementById(i) };
+  var auth = firebase.auth();
+  auth.onAuthStateChanged(function (u) {
+    if (!u) { $("sinPermiso").hidden = false; $("todo").hidden = true; return }
+    L.db.collection("admins").doc(u.uid).get().then(function (s) {
+      if (!s.exists) throw 0;
+      $("sinPermiso").hidden = true; $("todo").hidden = false; arranca();
+    }).catch(function () { $("sinPermiso").hidden = false; $("todo").hidden = true });
+  });
+
+  var est = { pos: {}, num: {}, total: 0, abierto: true, cue: null };
+  var moviles = {}, sitioUsado = {};              // id -> datos
+  var op = { color: "#ffffff", vel: 1, soloPantalla: false, ef: "off" };
+
+  function guarda(c) { return L.ESTADO.set(c, { merge: true }).catch(function (e) { console.warn(e); avisa("⚠️ No se ha podido guardar: " + (e.code || e)) }) }
+  function avisa(t) { $("nCal").textContent = t }
+
+  var arrancado = false;
+  function arranca() {
+    if (arrancado) return; arrancado = true;
+    L.sincroniza(L.ESTADO).then(function (m) { console.log("reloj", m) });
+    L.ESTADO.onSnapshot(function (s) {
+      var d = s.data() || {};
+      est.pos = d.pos || {}; est.num = d.num || {}; est.total = d.total || 0; est.cue = d.cue || null;
+      est.abierto = d.abierto !== false; pintaAbierto();
+    });
+    L.MOVILES.onSnapshot(function (q) {
+      moviles = {};
+      q.forEach(function (d) { var x = d.data(); x.id = d.id; moviles[d.id] = x });
+      revisaNuevos(); pintaLista();
+    }, function (e) { avisa("⚠️ No puedo ver los móviles (¿reglas de Firestore publicadas?)") });
+    LumiQR.dibuja($("qr").getContext("2d"), 0, 0, 220, L.URL);
+    LumiQR.dibuja($("qrG").getContext("2d"), 0, 0, 800, L.URL);
+    requestAnimationFrame(pintaMapa);
+  }
+  function activos() {
+    var ya = L.ahora();
+    return Object.keys(moviles).filter(function (id) {
+      var v = moviles[id].visto; return v && ya - v.toMillis() < 70000;
+    });
+  }
+  // los móviles nuevos reciben sitio y número
+  function revisaNuevos() {
+    var act = activos(), cambios = false, pos = Object.assign({}, est.pos), num = Object.assign({}, est.num);
+    var maxN = 0; Object.keys(num).forEach(function (k) { if (num[k] > maxN) maxN = num[k] });
+    act.forEach(function (id) {
+      var st = moviles[id].sitio, clave = st ? st.join(",") : "";
+      if (st && sitioUsado[id] !== clave) { sitioUsado[id] = clave; pos[id] = [st[0], st[1]]; cambios = true }
+      else if (!pos[id]) { pos[id] = [0.1 + Math.random() * 0.8, 0.15 + Math.random() * 0.7]; cambios = true }
+      if (num[id] == null) { num[id] = ++maxN; cambios = true }
+    });
+    if (cambios) guarda({ pos: pos, num: num, total: Math.max(maxN, act.length) });
+  }
+  function pintaLista() {
+    var act = activos(), ip = 0, an = 0, lin = 0;
+    act.forEach(function (id) { var m = moviles[id]; if (m.tipo === "iPhone") ip++; else if (m.tipo === "Android") an++; if (m.linterna) lin++ });
+    $("cuenta").textContent = act.length + " móviles";
+    $("moviles").textContent = "🍎 " + ip + " iPhone · 🤖 " + an + " Android · 🔦 " + lin + " con linterna · 📱 " + (act.length - lin) + " solo pantalla";
+  }
+  function pintaAbierto() {
+    $("bAbierto").textContent = est.abierto ? "▶️ Show activo" : "⏸️ Show en pausa";
+    $("bAbierto").className = est.abierto ? "verde" : "rojo";
+  }
+  $("bAbierto").onclick = function () { guarda({ abierto: !est.abierto }) };
+  $("bQR").onclick = function () { $("qrGrande").style.display = "flex"; try { $("qrGrande").requestFullscreen() } catch (e) {} };
+  $("qrGrande").onclick = function () { $("qrGrande").style.display = "none"; try { document.exitFullscreen() } catch (e) {} };
+
+  // ================= efectos =================
+  function manda(ef, extra, retraso) {
+    op.ef = ef;
+    var c = Object.assign({ ef: ef, color: op.color, vel: op.vel, soloPantalla: op.soloPantalla, en: L.ahora() + (retraso == null ? 350 : retraso) }, extra || {});
+    var antes = est.cue ? Object.assign({}, est.cue) : null; if (antes) delete antes.antes;
+    c.antes = antes;
+    est.cue = c; guarda({ cue: c });
+    marcaEfecto();
+    if (grabando && !$("au").paused) { show.push({ t: +$("au").currentTime.toFixed(2), ef: ef, color: op.color, vel: op.vel, soloPantalla: op.soloPantalla }); pintaShow() }
+  }
+  function marcaEfecto() { Array.prototype.forEach.call($("efs").children, function (b) { b.classList.toggle("sel", b.dataset.ef === op.ef) }) }
+  $("efs").innerHTML = L.EFECTOS.map(function (e) { return '<button data-ef="' + e[0] + '">' + e[1] + '<kbd>' + (e[2] === "0" ? "0 / espacio" : e[2]) + '</kbd></button>' }).join("");
+  $("efs").onclick = function (e) { var b = e.target.closest("button"); if (b) manda(b.dataset.ef) };
+  $("cols").innerHTML = L.COLORES.map(function (c) { return '<button data-c="' + c + '" style="background:' + c + '" aria-label="color ' + c + '"></button>' }).join("");
+  $("cols").onclick = function (e) {
+    var b = e.target.closest("button"); if (!b) return; op.color = b.dataset.c;
+    Array.prototype.forEach.call($("cols").children, function (x) { x.classList.toggle("sel", x === b) });
+    if (op.ef && op.ef !== "off") manda(op.ef);
+  };
+  $("cols").children[0].classList.add("sel");
+  $("vel").oninput = function () { op.vel = +$("vel").value; $("vVel").textContent = op.vel };
+  $("vel").onchange = function () { if (op.ef && op.ef !== "off") manda(op.ef) };
+  $("soloP").onchange = function () { op.soloPantalla = $("soloP").checked; if (op.ef !== "off") manda(op.ef) };
+  document.addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT" || e.repeat) return;
+    var k = e.key.toLowerCase(); if (k === " ") { e.preventDefault(); return manda("off") }
+    var ef = L.EFECTOS.filter(function (x) { return x[2] === k })[0]; if (ef) manda(ef[0]);
+  });
+
+  // ================= mapa en directo =================
+  var mapa = $("mapa"), g = mapa.getContext("2d"), arrastra = null;
+  function pintaMapa() {
+    requestAnimationFrame(pintaMapa);
+    var W = mapa.width, H = mapa.height, t = L.ahora();
+    g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#ffffff14"; for (var i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * W / 8, 0); g.lineTo(i * W / 8, H); g.stroke() }
+    var act = activos();
+    act.forEach(function (id) {
+      var p = est.pos[id] || [0.5, 0.5], n = est.num[id] || 0, mv = moviles[id];
+      var lv = est.abierto ? L.nivel(est.cue, { x: p[0], y: p[1], i: n - 1, n: est.total || 1, id: id }, t) : 0;
+      var x = p[0] * W, y = p[1] * H, col = (est.cue && est.cue.color) || "#fff";
+      if (lv > 0.5) { var gr = g.createRadialGradient(x, y, 0, x, y, 70); gr.addColorStop(0, col); gr.addColorStop(1, "transparent"); g.fillStyle = gr; g.fillRect(x - 70, y - 70, 140, 140) }
+      g.fillStyle = lv > 0.5 ? col : "#333"; g.fillRect(x - 16, y - 28, 32, 56);
+      g.strokeStyle = arrastra === id ? "#25e0ff" : "#888"; g.lineWidth = 3; g.strokeRect(x - 16, y - 28, 32, 56);
+      g.fillStyle = lv > 0.5 ? "#000" : "#fff"; g.font = "bold 20px system-ui"; g.textAlign = "center"; g.fillText(n, x, y + 7);
+      g.font = "16px system-ui"; g.fillStyle = "#fff"; g.fillText((mv.tipo === "iPhone" ? "🍎" : mv.tipo === "Android" ? "🤖" : "📱") + (mv.linterna ? "🔦" : ""), x, y + 50);
+    });
+    if (!act.length) { g.fillStyle = "#9aa6d6"; g.font = "28px system-ui"; g.textAlign = "center"; g.fillText("Esperando móviles… enseña el QR 📺", W / 2, H / 2) }
+  }
+  function aMapa(e) { var r = mapa.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] }
+  mapa.addEventListener("pointerdown", function (e) {
+    var p = aMapa(e), mejor = null, md = 0.05;
+    activos().forEach(function (id) { var q = est.pos[id] || [0.5, 0.5], d = Math.hypot((q[0] - p[0]) * 16 / 9, q[1] - p[1]); if (d < md) { md = d; mejor = id } });
+    arrastra = mejor; if (mejor) mapa.setPointerCapture(e.pointerId);
+  });
+  mapa.addEventListener("pointermove", function (e) {
+    if (!arrastra) return; var p = aMapa(e);
+    est.pos[arrastra] = [Math.max(0, Math.min(1, p[0])), Math.max(0, Math.min(1, p[1]))];
+  });
+  mapa.addEventListener("pointerup", function () { if (arrastra) { var o = {}; o["pos." + arrastra] = est.pos[arrastra]; L.ESTADO.update(o).catch(function () {}); arrastra = null } });
+
+  function ordenados() {
+    return activos().sort(function (a, b) { return (est.num[a] || 0) - (est.num[b] || 0) });
+  }
+  $("bFilas").onclick = function () {
+    var ids = ordenados(), n = ids.length; if (!n) return;
+    var cols = Math.ceil(Math.sqrt(n * 16 / 9)), filas = Math.ceil(n / cols), pos = Object.assign({}, est.pos);
+    ids.forEach(function (id, k) { pos[id] = [(k % cols + 0.5) / cols, (Math.floor(k / cols) + 0.5) / filas] });
+    guarda({ pos: pos });
+  };
+  $("bLinea").onclick = function () {
+    var ids = ordenados(), n = ids.length, pos = Object.assign({}, est.pos);
+    ids.forEach(function (id, k) { pos[id] = [(k + 0.5) / n, 0.5] });
+    guarda({ pos: pos });
+  };
+  $("bNumera").onclick = function () {
+    var ids = activos().sort(function (a, b) { var p = est.pos[a] || [0, 0], q = est.pos[b] || [0, 0]; return (p[0] - q[0]) || (p[1] - q[1]) });
+    var num = {}; ids.forEach(function (id, k) { num[id] = k + 1 });
+    guarda({ num: num, total: ids.length });
+  };
+  $("bLimpia").onclick = function () {
+    var act = activos(), pos = {}, num = {};
+    Object.keys(moviles).forEach(function (id) { if (act.indexOf(id) < 0) L.MOVILES.doc(id).delete().catch(function () {}) });
+    act.forEach(function (id) { pos[id] = est.pos[id] || [0.5, 0.5] });
+    act.sort(function (a, b) { return (est.num[a] || 0) - (est.num[b] || 0) }).forEach(function (id, k) { num[id] = k + 1 });
+    L.ESTADO.set({ pos: pos, num: num, total: act.length }, { merge: false }).then(function () { guarda({ abierto: est.abierto, cue: est.cue }) });
+  };
+
+  // ================= colocar con la cámara del ordenador =================
+  var espera = function (ms) { return new Promise(function (r) { setTimeout(r, ms) }) };
+  $("bCal").onclick = async function () {
+    var ids = ordenados(); if (!ids.length) return avisa("No hay móviles conectados todavía.");
+    var v = $("cam"), s;
+    try { s = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 360 } }) } catch (e) { return avisa("⚠️ No puedo usar la cámara del ordenador.") }
+    v.srcObject = s; v.style.display = "block"; await v.play();
+    var c = document.createElement("canvas"); c.width = 160; c.height = 90; var cx = c.getContext("2d", { willReadFrequently: true });
+    function foto() { cx.drawImage(v, 0, 0, 160, 90); var d = cx.getImageData(0, 0, 160, 90).data, out = new Float32Array(160 * 90); for (var i = 0; i < out.length; i++) out[i] = d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]; return out }
+    var guardado = { color: op.color, solo: op.soloPantalla }; op.color = "#ffffff"; op.soloPantalla = false;
+    manda("off", null, 0); await espera(1800); var base = foto();
+    var pos = Object.assign({}, est.pos), vistos = 0;
+    for (var k = 0; k < ids.length; k++) {
+      var id = ids[k]; avisa("📷 Buscando el móvil " + (est.num[id] || "?") + " (" + (k + 1) + " de " + ids.length + ")…");
+      manda("una", { id: id }, 0); await espera(1500);
+      var f = foto(), mejor = 0, bx = 0, by = 0;
+      for (var y = 2; y < 88; y++) for (var x = 2; x < 158; x++) {
+        var sum = 0; for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) { var q = (y + dy) * 160 + x + dx; sum += f[q] - base[q] }
+        if (sum > mejor) { mejor = sum; bx = x; by = y }
+      }
+      if (mejor > 25 * 150) { pos[id] = [bx / 160, by / 90]; vistos++ }
+      manda("off", null, 0); await espera(500);
+    }
+    s.getTracks().forEach(function (t) { t.stop() }); v.style.display = "none";
+    op.color = guardado.color; op.soloPantalla = guardado.solo;
+    await guarda({ pos: pos }); $("bNumera").onclick();
+    avisa("✅ He encontrado " + vistos + " de " + ids.length + " móviles. Los que no, arrástralos tú.");
+  };
+
+  // ================= show con canción =================
+  var show = [], grabando = false, reproduciendo = false, sig = 0;
+  try { show = JSON.parse(localStorage.lumiLinternasShow || "[]") } catch (e) { show = [] }
+  function guardaShow() { try { localStorage.lumiLinternasShow = JSON.stringify(show) } catch (e) {} }
+  function pintaShow() {
+    show.sort(function (a, b) { return a.t - b.t }); guardaShow();
+    var nom = {}; L.EFECTOS.forEach(function (e) { nom[e[0]] = e[1] });
+    $("lista").innerHTML = show.map(function (c, i) {
+      return '<div><b>' + c.t.toFixed(2) + ' s</b><span>' + (nom[c.ef] || c.ef) + ' <i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:' + c.color + '"></i> ' + c.vel + '/s</span><button data-i="' + i + '">✖</button></div>';
+    }).join("") || '<p class="nota">Elige una canción, pulsa ⏺️ Grabar y ve pulsando efectos (o teclas) al ritmo. ¡Coreografía a mano!</p>';
+  }
+  $("lista").onclick = function (e) { var b = e.target.closest("button"); if (b) { show.splice(+b.dataset.i, 1); pintaShow() } };
+  pintaShow();
+  $("fCan").onchange = function (e) { var f = e.target.files[0]; if (!f) return; $("au").src = URL.createObjectURL(f); $("nCan").textContent = f.name };
+  $("bGrabar").onclick = function () {
+    if (!$("au").src) return avisa("Primero elige una canción 🎵");
+    grabando = !grabando; reproduciendo = false;
+    $("bGrabar").classList.toggle("sel", grabando);
+    $("bGrabar").textContent = grabando ? "⏺️ GRABANDO… (pulsa para acabar)" : "⏺️ Grabar (pulsa efectos mientras suena)";
+    if (grabando) $("au").play();
+  };
+  $("bShow").onclick = function () {
+    if (!$("au").src) return avisa("Primero elige una canción 🎵");
+    if (!show.length) return avisa("La coreografía está vacía: primero ⏺️ Grabar.");
+    grabando = false; $("bGrabar").classList.remove("sel");
+    var au = $("au"); au.currentTime = 0; sig = 0; reproduciendo = true; au.play();
+  };
+  $("bParar").onclick = function () { reproduciendo = false; grabando = false; $("bGrabar").classList.remove("sel"); $("au").pause(); manda("off", null, 0) };
+  $("au").addEventListener("seeked", function () { var t = $("au").currentTime; sig = 0; while (sig < show.length && show[sig].t < t) sig++ });
+  $("au").addEventListener("ended", function () { if (reproduciendo) { reproduciendo = false; manda("off") } });
+  setInterval(function () {
+    if (!reproduciendo || $("au").paused) return;
+    var t = $("au").currentTime;
+    while (sig < show.length && show[sig].t - 0.4 <= t) {
+      var c = show[sig++]; op.color = c.color; op.vel = c.vel; op.soloPantalla = !!c.soloPantalla;
+      var g0 = grabando; grabando = false; manda(c.ef, null, Math.max(0, (c.t - t) * 1000)); grabando = g0;
+    }
+  }, 20);
+  $("bGuardar").onclick = function () {
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify({ cancion: $("nCan").textContent, cues: show }, null, 1)], { type: "application/json" }));
+    a.download = "show-linternas.json"; a.click();
+  };
+  $("fShow").onchange = function (e) {
+    var f = e.target.files[0]; if (!f) return;
+    f.text().then(function (t) { var j = JSON.parse(t); show = j.cues || j; pintaShow() }).catch(function () { avisa("⚠️ Ese archivo no es un show") });
+  };
+  $("bBorrar").onclick = function () { if (show.length && $("bBorrar").dataset.ok) { show = []; pintaShow(); $("bBorrar").dataset.ok = ""; $("bBorrar").textContent = "🗑️ Borrar coreografía" } else { $("bBorrar").dataset.ok = "1"; $("bBorrar").textContent = "⚠️ ¿Seguro? Pulsa otra vez" } };
+})();
+</script>
+</body>
+</html>

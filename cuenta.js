@@ -288,6 +288,9 @@
     // 📞 Respondedor IA (pedidos de comida por teléfono, en el ordenador). La clave de Gemini se queda en el navegador.
     var resp = el("a", "btn oro lm-ancho", "📞 " + T("respondedor", "Respondedor IA"));
     resp.href = "/respondedor-ia/"; resp.target = "_blank"; resp.rel = "noopener"; c.appendChild(resp);
+    // 🔦 Show de Linternas (los móviles del público se encienden a la vez)
+    var lint = el("a", "btn oro lm-ancho", "🔦 " + T("linternas", "Show de Linternas"));
+    lint.href = "/linternas/control.html"; lint.target = "_blank"; lint.rel = "noopener"; c.appendChild(lint);
     // 📸 Escáner 3D (cámara + IA o sensor de profundidad del móvil, todo se queda en el móvil)
     var esc3 = el("a", "btn oro lm-ancho", "📸 " + T("escaner3d", "Escáner 3D"));
     esc3.href = "/escaner-3d/"; esc3.target = "_blank"; esc3.rel = "noopener"; c.appendChild(esc3);
