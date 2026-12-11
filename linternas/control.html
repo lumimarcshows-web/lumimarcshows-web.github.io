@@ -355,7 +355,7 @@ video#cam{width:100%;border-radius:10px;display:none;margin-top:6px}
   window.addEventListener("message", function (e) {
     if (!e.data || !e.data.lumiLola || e.source !== window.opener) return;
     if (e.data.lumiLola === "programa" && Array.isArray(e.data.cues)) {
-      mandaPrograma(e.data.cues, +e.data.desde || 0, +e.data.en || 1500, +e.data.duracion || 0);
+      mandaPrograma(e.data.cues, +e.data.desde || 0, (e.data.en != null ? +e.data.en : 1500), +e.data.duracion || 0);
       avisa("🎂 Show cumple Lola en marcha (" + e.data.cues.length + " efectos)");
     } else if (e.data.lumiLola === "parar") paraPrograma();
   });
