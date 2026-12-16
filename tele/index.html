@@ -115,7 +115,8 @@ if(ES_MOVIL){
   if(p<0){$('pasoN').textContent=t.prep;$('decir').textContent=t.empieza;$('hacer').textContent='';$('espera').textContent='';return}
   const s=G[p];$('pasoN').textContent=t.paso+' '+(p+1)+' '+t.de+' '+G.length;
   $('decir').textContent=s.d[lang].replace('[MAN]',t.col[$('cMan').value]).replace('[EST]',t.colE[$('cEst').value]);$('hacer').textContent='👉 '+s.h[lang]}
- function enviar(){mandar({p,man:$('cMan').value,est:$('cEst').value,lang})}
+ function enviar(){mandar({p,man:$('cMan').value,est:$('cEst').value,lang,n:Date.now()})}
+ setInterval(()=>{if(p>=0)enviar()},4000);
  function ir(n){p=Math.max(-1,Math.min(G.length-1,n));espera.inicio=performance.now();espera.base=null;espera.cont=0;voz.habla=0;voz.silencio=0;voz.oido=false;pinta();enviar();navigator.vibrate&&navigator.vibrate(40)}
  $('bSig').onclick=()=>ir(p+1);$('bAtras').onclick=()=>ir(p-1);$('bRe').onclick=()=>ir(-1);
  $('bAutoOn').onclick=()=>{autoOn=!autoOn;$('bAutoOn').classList.toggle('on',autoOn)};$('bAutoOn').classList.add('on');
@@ -228,7 +229,8 @@ function irPaso(p){audio();timers.forEach(clearTimeout);timers=[];if(speechSynth
   for(let i=1;i<p;i++){const k=G[i].tv;if(['hablar1','falla'].includes(k))continue;TV[k]()}
   timers.forEach(clearTimeout);timers=[];Object.assign(SFX,real);hablar=h;if(p>=3)E.manz=null;if(p>=5)E.naranja=null;if(p>=8)E.est=null;if(p>=10){E.mano=0;E.frotes=[]}sub('')}
  paso=p;TV[G[p].tv]()}
-escuchar(m=>{conectado=true;if(m.hola)return;if(m.man)colMan=m.man;if(m.est)colEst=m.est;if(m.lang)lang=m.lang;if(m.p!==undefined&&m.p!==paso)irPaso(m.p)});
+let ultimoN=0;
+escuchar(m=>{conectado=true;if(m.hola)return;if(m.n){if(m.n<=ultimoN)return;ultimoN=m.n}if(m.man)colMan=m.man;if(m.est)colEst=m.est;if(m.lang)lang=m.lang;if(m.p!==undefined&&m.p!==paso)irPaso(m.p)});
 addEventListener('keydown',e=>{audio();if(e.key==='Enter'||e.keyCode===13){conectado=true;if(paso<G.length-1)irPaso(paso+1)}});
 addEventListener('click',()=>{audio();try{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen).call(d)}catch(e){}});
 
