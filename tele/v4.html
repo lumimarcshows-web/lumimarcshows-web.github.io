@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Tele Mágica · Lumi Marc Shows</title>
+<meta name="robots" content="noindex">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+#cv{position:fixed;inset:0;width:100%;height:100%}
+#movil{display:none;position:fixed;inset:0;background:#0b0d18;overflow:auto;padding:12px;box-sizing:border-box}
+#movil h1{font-size:19px;margin:0 0 6px;color:#ffcc33}
+.c{background:#171b2e;border-radius:14px;padding:12px;margin:8px 0;font-size:16px;line-height:1.4}
+#decir{font-size:34px;font-weight:900;line-height:1.15;min-height:110px}
+#hacer{font-size:22px;color:#ffcc33;font-weight:700;margin-top:10px}
+#espera{font-size:16px;margin-top:10px;color:#8fd}
+#bSig{width:100%;font-size:28px;font-weight:900;padding:18px;border:0;border-radius:18px;background:#2ecc71;color:#000;margin-top:6px}
+.peq{font-size:15px;padding:9px 12px;border:0;border-radius:12px;background:#333;color:#fff;margin:3px 2px}
+.peq.on{background:#ffcc33;color:#000}
+select{font-size:17px;border-radius:10px;border:0;padding:8px 10px}
+#estado{font-size:13px;opacity:.75}
+#pasoN{font-size:14px;opacity:.7}
+.barra{height:10px;background:#333;border-radius:5px;overflow:hidden;margin:3px 0}
+.barra i{display:block;height:100%;width:0;background:#2ecc71;transition:width .1s}
+#camCaja{position:relative;width:100%;max-width:420px;margin:6px auto;display:none}
+#camCaja video,#camCaja canvas{width:100%;display:block;border-radius:10px}
+#camCaja canvas{position:absolute;inset:0}
+#mini{position:fixed;right:8px;bottom:8px;width:110px;border-radius:8px;opacity:.85;display:none;z-index:5}
+</style></head><body>
+<canvas id="cv"></canvas>
+<div id="movil">
+ <h1 id="tTit">📱 Tele Mágica</h1>
+ <div id="estado">…</div>
+ <div class="c" id="prep">
+  <div><b id="tIdioma">Idioma / Idioma:</b> <button class="peq on" id="lEs">Español</button><button class="peq" id="lCa">Català</button></div>
+  <p id="tDetras"></p>
+  <span id="tColMan"></span> <select id="cMan"></select>
+  <span id="tColEst"></span> <select id="cEst"></select>
+  <hr style="border-color:#333">
+  <p id="tAuto"></p>
+  <button class="peq" id="bCam">📷</button> <button class="peq" id="bMic">🎤</button>
+  <div id="camCaja"><video id="vid" playsinline muted></video><canvas id="capa"></canvas></div>
+  <div id="tAjuste" style="font-size:14px;color:#ffcc33"></div>
+ </div>
+ <div class="c"><div id="pasoN"></div><div id="decir"></div><div id="hacer"></div><div id="espera"></div>
+  <div style="display:flex;gap:8px;align-items:center;font-size:12px"><span>📷</span><div class="barra" style="flex:1"><i id="bCamN"></i></div><span>🎤</span><div class="barra" style="flex:1"><i id="bMicN"></i></div></div></div>
+ <button id="bSig">▶</button><br>
+ <button class="peq" id="bAtras">◀</button> <button class="peq" id="bRe">↺</button> <button class="peq" id="bAutoOn">🤖 auto</button>
+ <p id="tSeg" style="font-size:13px;opacity:.6"></p>
+</div>
+<video id="mini" playsinline muted></video>
+
+<script src="/karaoke/qr.js?v=20261128a"></script>
+<script>
+// ================= CONEXIÓN (relevo ntfy.sh: solo número de paso, colores e idioma) =================
+const qs=new URLSearchParams(location.search),ES_MOVIL=qs.has('m');
+let SALA=qs.get('m');if(!ES_MOVIL)SALA=Math.random().toString(36).slice(2,8)+Math.random().toString(36).slice(2,6);
+const TOPIC='lumimarc-tele-'+SALA;
+function mandar(o){return fetch('https://ntfy.sh/'+TOPIC,{method:'POST',body:JSON.stringify(o)}).catch(()=>{})}
+function escuchar(fn){let es;function abrir(){es=new EventSource('https://ntfy.sh/'+TOPIC+'/sse');es.onmessage=e=>{try{const d=JSON.parse(e.data);if(d.event==='message')fn(JSON.parse(d.message))}catch(er){}};es.onerror=()=>{es.close();setTimeout(abrir,1500)}}abrir()}
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+
+// ================= TEXTOS es / ca =================
+const TX={
+ es:{tit:'📱 Tele Mágica · mando + chuleta',det:'Pon DETRÁS de la tele (abajo): 🍎 una manzana · 🍊 una naranja · 🧽 un estropajo',cm:'🍎 Color manzana:',ce:'🧽 Color estropajo:',
+  auto:'🤖 Modo automático: pon el móvil en selfie, a 2-3 metros, que se te vea a ti Y a toda la tele. Activa cámara y micro. Luego toca en la imagen 2 esquinas de la tele.',
+  cam:'📷 Cámara',mic:'🎤 Micro',aj1:'👆 Toca la esquina de ARRIBA-IZQUIERDA de la tele',aj2:'👆 Ahora la de ABAJO-DERECHA',ajOk:'✅ Tele marcada',sig:'SIGUIENTE ▶',
+  seg:'Toca la tele siempre suave y no la empujes. La cámara y el micro solo se usan aquí dentro del móvil: no se graba ni se envía nada.',
+  conectado:'✅ conectado con la tele',prep:'Preparado',empieza:'Elige idioma y colores. Pulsa ▶ para empezar.',paso:'Paso',de:'de',
+  esV:'🎤 Esperando a que hables…',esT:'⏱ Sigue solo en ',esC:'📷 Esperando tu mano en la tele…',esA:'📷 Esperando que cojas la cosa de abajo…',
+  col:{'#d4202a':'roja','#7cc242':'verde','#f2c230':'amarilla'},colE:{'#2fae4a':'verde','#f2c230':'amarillo','#3a7bd5':'azul','#e8463a':'rojo','#f08a24':'naranja','#c44bd1':'lila'}},
+ ca:{tit:'📱 Tele Màgica · comandament + xuleta',det:'Posa DARRERE la tele (a baix): 🍎 una poma · 🍊 una taronja · 🧽 un fregall',cm:'🍎 Color poma:',ce:'🧽 Color fregall:',
+  auto:'🤖 Mode automàtic: posa el mòbil en selfie, a 2-3 metres, que es vegi tu I tota la tele. Activa càmera i micro. Després toca a la imatge 2 cantonades de la tele.',
+  cam:'📷 Càmera',mic:'🎤 Micro',aj1:'👆 Toca la cantonada de DALT-ESQUERRA de la tele',aj2:'👆 Ara la de BAIX-DRETA',ajOk:'✅ Tele marcada',sig:'SEGÜENT ▶',
+  seg:'Toca la tele sempre suau i no l\'empenyis. La càmera i el micro només es fan servir aquí dins del mòbil: no es grava ni s\'envia res.',
+  conectado:'✅ connectat amb la tele',prep:'Preparat',empieza:'Tria idioma i colors. Prem ▶ per començar.',paso:'Pas',de:'de',
+  esV:'🎤 Esperant que parlis…',esT:'⏱ Continua sol en ',esC:'📷 Esperant la teva mà a la tele…',esA:'📷 Esperant que agafis la cosa de baix…',
+  col:{'#d4202a':'vermella','#7cc242':'verda','#f2c230':'groga'},colE:{'#2fae4a':'verd','#f2c230':'groc','#3a7bd5':'blau','#e8463a':'vermell','#f08a24':'taronja','#c44bd1':'lila'}}
+};
+// guion: d = lo que dices, h = lo que haces, tv = qué hace la tele al entrar, sal = cuándo pasa al siguiente
+const G=[
+ {tv:'video1',sal:{t:'voz',min:3},d:{es:'"¡Hola a todos! Hoy os enseño un vídeo muy curioso."',ca:'"Hola a tothom! Avui us ensenyo un vídeo molt curiós."'},h:{es:'Mira a la cámara y habla.',ca:'Mira a la càmera i parla.'}},
+ {tv:'hablar1',sal:{t:'tiempo',s:8},d:{es:'(escucha al señor del vídeo)',ca:'(escolta el senyor del vídeo)'},h:{es:'Señala la tele.',ca:'Assenyala la tele.'}},
+ {tv:'caeManzana',sal:{t:'abajo',min:4},d:{es:'"¡Uy! ¡Se le ha caído! ¡Claro, ya voy!"',ca:'"Ui! Li ha caigut! És clar, ja vinc!"'},h:{es:'Coge la MANZANA de detrás de la tele, por abajo.',ca:'Agafa la POMA de darrere la tele, per baix.'}},
+ {tv:'cogeManzana',sal:{t:'voz',min:2},d:{es:'"¡Aquí la tengo! ¡Es [MAN]!"',ca:'"La tinc aquí! És [MAN]!"'},h:{es:'Enseña la manzana a la cámara.',ca:'Ensenya la poma a la càmera.'}},
+ {tv:'naranja',sal:{t:'abajo',min:6},d:{es:'"¿Otra vez? ¡Voy!"',ca:'"Una altra vegada? Vaig!"'},h:{es:'Cuando caiga, coge la NARANJA de detrás de la tele.',ca:'Quan caigui, agafa la TARONJA de darrere la tele.'}},
+ {tv:'cogeNaranja',sal:{t:'centro',min:3},d:{es:'"¡Toma! ¿Y qué es esa mancha?"',ca:'"Té! I què és aquesta taca?"'},h:{es:'Enseña la naranja. Luego PON LA MANO en el centro de la tele, suave.',ca:'Ensenya la taronja. Després POSA LA MÀ al centre de la tele, suau.'}},
+ {tv:'mano',sal:{t:'centro',min:2.5},d:{es:'"¡Se ha quedado mi mano marcada!"',ca:'"S\'ha quedat la meva mà marcada!"'},h:{es:'Frota la mancha con la mano.',ca:'Frega la taca amb la mà.'}},
+ {tv:'cae',sal:{t:'abajo',min:3.5},d:{es:'"¡No se va! ¡Un estropajo [EST]!"',ca:'"No marxa! Un fregall [EST]!"'},h:{es:'Coge el ESTROPAJO de detrás de la tele.',ca:'Agafa el FREGALL de darrere la tele.'}},
+ {tv:'cogeEst',sal:{t:'centro',min:2},d:{es:'"¡A limpiar!"',ca:'"A netejar!"'},h:{es:'Limpia la tele con el estropajo, suave.',ca:'Neteja la tele amb el fregall, suau.'}},
+ {tv:'limpio',sal:{t:'voz',min:3},d:{es:'"¡Limpio! Y ahora… ¡mi vídeo oficial de Lumi Marc Shows!"',ca:'"Net! I ara… el meu vídeo oficial de Lumi Marc Shows!"'},h:{es:'Mira a la cámara.',ca:'Mira a la càmera.'}},
+ {tv:'video2',sal:{t:'tiempo',s:6},d:{es:'(mira tu show)',ca:'(mira el teu show)'},h:{es:'Baila un poco 😎',ca:'Balla una mica 😎'}},
+ {tv:'falla',sal:{t:'voz',min:2.5},d:{es:'"¿Eh? ¿Qué le pasa a la tele?"',ca:'"Eh? Què li passa a la tele?"'},h:{es:'Cara de sorpresa.',ca:'Cara de sorpresa.'}},
+ {tv:'rompe',sal:{t:'voz',min:3},d:{es:'"¡¡Se ha roto!! ¡Noooo!"',ca:'"S\'ha trencat!! Noooo!"'},h:{es:'Manos a la cabeza. ¡No toques la tele!',ca:'Mans al cap. No toquis la tele!'}},
+ {tv:'apagar',sal:{t:'tiempo',s:4},d:{es:'"¡Y se ha apagado!"',ca:'"I s\'ha apagat!"'},h:{es:'Mira a la cámara asustado.',ca:'Mira a la càmera espantat.'}},
+ {tv:'cortar',sal:{t:'tiempo',s:6.5},d:{es:'"¿Qué es ese ruido?"',ca:'"Què és aquest soroll?"'},h:{es:'Aléjate un paso de la tele.',ca:'Allunya\'t un pas de la tele.'}},
+ {tv:'sale',sal:{t:'tiempo',s:8},d:{es:'(escucha lo que dice)',ca:'(escolta què diu)'},h:{es:'¡Pon cara de flipar! 😱',ca:'Posa cara de flipar! 😱'}},
+ {tv:'final',sal:null,d:{es:'"¡Suscribíos a Lumi Marc Shows! ¡Adiós!"',ca:'"Subscriviu-vos a Lumi Marc Shows! Adéu!"'},h:{es:'Saluda. ¡FIN! 🎉',ca:'Saluda. FI! 🎉'}}
+];
+// lo que dice la tele
+const DICE={
+ es:{h1:'Dicen que a Isaac Newton le cayó una manzana… y así descubrió la gravedad. ¡Ñam!',m1:'¡Ups! ¡Hey Marc! ¿Puedes coger la manzana?',g:'¡Gracias, Marc!',n1:'Y con una naranja pasa lo mismo… mirad…',n2:'¡Otra vez! Marc, ¿me pasas la naranja?',n3:'¡Eres un crack!',s:'¡Eh! ¡Que el show todavía no se ha acabado! ¡Lo mejor está por llegar!',
+  t1:['La verdadera historia de','la manzana de Newton 🍎'],t2:['Lumi Marc Shows · Vídeo oficial','Show de luces DMX 🔥'],sus:'＋  Suscribirse',qr1:'Escanea con el móvil para conectarlo',fin:'¡SUSCRÍBETE! 🔔'},
+ ca:{h1:'Diuen que a Isaac Newton li va caure una poma… i així va descobrir la gravetat. Nyam!',m1:'Ups! Ei Marc! Pots agafar la poma?',g:'Gràcies, Marc!',n1:'I amb una taronja passa el mateix… mireu…',n2:'Una altra vegada! Marc, em passes la taronja?',n3:'Ets un crac!',s:'Ei! Que el show encara no s\'ha acabat! El millor està per arribar!',
+  t1:['La veritable història de','la poma de Newton 🍎'],t2:['Lumi Marc Shows · Vídeo oficial','Show de llums DMX 🔥'],sus:'＋  Subscriure\'s',qr1:'Escaneja amb el mòbil per connectar-lo',fin:'SUBSCRIU-TE! 🔔'}
+};
+
+if(ES_MOVIL){
+// ======================================= MÓVIL =======================================
+ document.getElementById('movil').style.display='block';document.getElementById('cv').style.display='none';
+ const $=id=>document.getElementById(id);let p=-1,lang=LS.get('tele:lang')||'es',autoOn=true;
+ function opciones(){const t=TX[lang],m=$('cMan').value||LS.get('tele:man')||'#d4202a',e=$('cEst').value||LS.get('tele:est')||'#2fae4a';
+  $('cMan').innerHTML=Object.entries(t.col).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');$('cEst').innerHTML=Object.entries(t.colE).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');$('cMan').value=m;$('cEst').value=e}
+ function textos(){const t=TX[lang];$('tTit').textContent=t.tit;$('tDetras').textContent=t.det;$('tColMan').textContent=t.cm;$('tColEst').textContent=t.ce;$('tAuto').textContent=t.auto;
+  $('bCam').textContent=t.cam;$('bMic').textContent=t.mic;$('bSig').textContent=t.sig;$('tSeg').textContent=t.seg;$('lEs').classList.toggle('on',lang==='es');$('lCa').classList.toggle('on',lang==='ca');opciones();pinta()}
+ function pinta(){const t=TX[lang];$('prep').style.display=p<0?'block':'none';$('mini').style.display=p>=0&&camOn?'block':'none';
+  if(p<0){$('pasoN').textContent=t.prep;$('decir').textContent=t.empieza;$('hacer').textContent='';$('espera').textContent='';return}
+  const s=G[p];$('pasoN').textContent=t.paso+' '+(p+1)+' '+t.de+' '+G.length;
+  $('decir').textContent=s.d[lang].replace('[MAN]',t.col[$('cMan').value]).replace('[EST]',t.colE[$('cEst').value]);$('hacer').textContent='👉 '+s.h[lang]}
+ function enviar(){mandar({p,man:$('cMan').value,est:$('cEst').value,lang,n:Date.now()})}
+ setInterval(()=>{if(p>=0)enviar()},4000);
+ function ir(n){p=Math.max(-1,Math.min(G.length-1,n));espera.inicio=performance.now();espera.base=null;espera.cont=0;voz.habla=0;voz.silencio=0;voz.oido=false;pinta();enviar();navigator.vibrate&&navigator.vibrate(40)}
+ $('bSig').onclick=()=>ir(p+1);$('bAtras').onclick=()=>ir(p-1);$('bRe').onclick=()=>ir(-1);
+ $('bAutoOn').onclick=()=>{autoOn=!autoOn;$('bAutoOn').classList.toggle('on',autoOn)};$('bAutoOn').classList.add('on');
+ $('lEs').onclick=()=>{lang='es';LS.set('tele:lang',lang);textos();enviar()};$('lCa').onclick=()=>{lang='ca';LS.set('tele:lang',lang);textos();enviar()};
+ $('cMan').onchange=()=>{LS.set('tele:man',$('cMan').value);enviar()};$('cEst').onchange=()=>{LS.set('tele:est',$('cEst').value);enviar()};
+ // ---- pantalla siempre encendida ----
+ async function despierto(){try{if('wakeLock' in navigator)await navigator.wakeLock.request('screen')}catch(e){}}
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)despierto()});
+ // ---- cámara: detecta movimiento en zonas de la tele ----
+ let camOn=false,tvR=null;try{tvR=JSON.parse(LS.get('tele:rect'))}catch(e){}
+ const vid=$('vid'),capa=$('capa'),xc=capa.getContext('2d'),pq=document.createElement('canvas');pq.width=80;pq.height=60;const xp=pq.getContext('2d',{willReadFrequently:true});let prev=null,ajuste=0,a1=null;
+ $('bCam').onclick=async()=>{despierto();try{const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:640,height:480},audio:false});vid.srcObject=st;await vid.play();$('mini').srcObject=st;$('mini').play();
+  camOn=true;$('bCam').classList.add('on');$('camCaja').style.display='block';ajuste=1;$('tAjuste').textContent=TX[lang].aj1;dibCapa()}catch(e){$('tAjuste').textContent='⚠️ '+e.message}};
+ capa.onclick=e=>{const r=capa.getBoundingClientRect(),u=(e.clientX-r.left)/r.width,v=(e.clientY-r.top)/r.height;
+  if(ajuste===1){a1=[u,v];ajuste=2;$('tAjuste').textContent=TX[lang].aj2}else if(ajuste===2){tvR={x:Math.min(a1[0],u),y:Math.min(a1[1],v),w:Math.abs(u-a1[0]),h:Math.abs(v-a1[1])};LS.set('tele:rect',JSON.stringify(tvR));ajuste=0;$('tAjuste').textContent=TX[lang].ajOk+' (toca otra vez la imagen para repetir)'}
+  else{ajuste=1;$('tAjuste').textContent=TX[lang].aj1}dibCapa()};
+ function zonas(){if(!tvR)return null;const r=tvR;return{centro:{x:r.x+r.w*.22,y:r.y+r.h*.15,w:r.w*.56,h:r.h*.7},abajo:{x:r.x-r.w*.05,y:r.y+r.h*.78,w:r.w*1.1,h:r.h*.4}}}
+ function dibCapa(){capa.width=capa.clientWidth;capa.height=capa.clientHeight;xc.clearRect(0,0,capa.width,capa.height);if(!tvR)return;const W=capa.width,H=capa.height,z=zonas();
+  xc.strokeStyle='#ffcc33';xc.lineWidth=3;xc.strokeRect(tvR.x*W,tvR.y*H,tvR.w*W,tvR.h*H);xc.strokeStyle='#2ecc71';xc.setLineDash([6,4]);for(const k in z){const q=z[k];xc.strokeRect(q.x*W,q.y*H,q.w*W,q.h*H)}xc.setLineDash([])}
+ function movimiento(){if(!camOn||vid.readyState<2)return null;xp.drawImage(vid,0,0,80,60);const d=xp.getImageData(0,0,80,60).data,g=new Uint8Array(4800);for(let i=0;i<4800;i++)g[i]=(d[i*4]+d[i*4+1]*2+d[i*4+2])>>2;
+  const z=zonas();let res={};if(prev&&z){for(const k in z){const q=z[k];let n=0,c=0;const x0=Math.max(0,q.x*80|0),x1=Math.min(80,(q.x+q.w)*80|0),y0=Math.max(0,q.y*60|0),y1=Math.min(60,(q.y+q.h)*60|0);
+   for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){n++;if(Math.abs(g[y*80+x]-prev[y*80+x])>22)c++}res[k]=n?c/n:0}}prev=g;return res}
+ // ---- micro: detecta cuando hablas y luego paras ----
+ let an=null,abuf=null;const voz={nivel:0,fondo:.01,habla:0,silencio:0,oido:false};
+ $('bMic').onclick=async()=>{despierto();try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});const ac=new (window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(st).connect(an);abuf=new Float32Array(an.fftSize);$('bMic').classList.add('on')}catch(e){$('tAjuste').textContent='⚠️ '+e.message}};
+ function nivelMic(){if(!an)return 0;an.getFloatTimeDomainData(abuf);let s=0;for(const v of abuf)s+=v*v;return Math.sqrt(s/abuf.length)}
+ // ---- bucle automático ----
+ const espera={inicio:0,base:null,cont:0};
+ setInterval(()=>{const mv=movimiento(),lv=nivelMic(),dt=.1;
+  if(mv){const m=Math.max(mv.centro||0,mv.abajo||0);$('bCamN').style.width=Math.min(100,m*300)+'%'}
+  voz.nivel=lv;if(lv<voz.fondo*1.5)voz.fondo=voz.fondo*.98+lv*.02;$('bMicN').style.width=Math.min(100,lv*800)+'%';
+  if(p<0||p>=G.length-1){$('espera').textContent='';return}
+  const s=G[p].sal,tEsp=(performance.now()-espera.inicio)/1000,t=TX[lang];if(!s)return;
+  if(!autoOn){$('espera').textContent='';return}
+  if(s.t==='tiempo'){const q=Math.max(0,s.s-tEsp);$('espera').textContent=t.esT+Math.ceil(q)+' s';if(q<=0)ir(p+1);return}
+  if(s.t==='voz'){$('espera').textContent=an?t.esV:t.esT+Math.ceil(Math.max(0,s.min+6-tEsp))+' s';
+   if(!an){if(tEsp>s.min+6)ir(p+1);return}
+   if(tEsp<s.min){voz.habla=0;voz.oido=false;voz.silencio=0;return}
+   const umbral=Math.max(.02,voz.fondo*3);if(lv>umbral){voz.habla+=dt;voz.silencio=0;if(voz.habla>.5)voz.oido=true}else{voz.silencio+=dt}
+   if(tEsp>s.min&&voz.oido&&voz.silencio>1)ir(p+1);if(tEsp>s.min+12)ir(p+1);return}
+  // zonas de la cámara
+  $('espera').textContent=s.t==='centro'?t.esC:t.esA;
+  if(!mv||!tvR){if(tEsp>s.min+8)ir(p+1);return}
+  const val=mv[s.t]||0;if(tEsp<1.2+ (s.min>3?s.min-1.2:0)){espera.base=espera.base==null?val:espera.base*.85+val*.15;return}
+  const umbral=Math.max(.07,(espera.base||0)*2.5+.04);if(val>umbral)espera.cont++;else espera.cont=Math.max(0,espera.cont-1);
+  if(espera.cont>=4)ir(p+1);if(tEsp>s.min+20)ir(p+1)},100);
+ mandar({hola:1}).then(()=>$('estado').textContent=TX[lang].conectado+' · '+SALA);
+ opciones();textos();
+} else {
+// ======================================= TELE =======================================
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+let W,H,DPR=Math.min(2,devicePixelRatio||1);
+function tam(){W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;x.setTransform(DPR,0,0,DPR,0,0)}addEventListener('resize',tam);tam();
+let ac=null,mst;
+function audio(){if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();mst=ac.createGain();mst.gain.value=.85;const c=ac.createDynamicsCompressor();mst.connect(c);c.connect(ac.destination)}if(ac.state==='suspended')ac.resume()}
+function ruido({seg=.3,tipo='lowpass',f=1000,q=1,vol=.3,at=.005,cuando=0,f2=null}){if(!ac)return;const t=ac.currentTime+cuando,n=Math.floor(ac.sampleRate*(seg+.05)),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;
+ const s=ac.createBufferSource();s.buffer=b;const fl=ac.createBiquadFilter();fl.type=tipo;fl.frequency.setValueAtTime(f,t);if(f2)fl.frequency.exponentialRampToValueAtTime(f2,t+seg);fl.Q.value=q;const g=ac.createGain();
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+at);g.gain.exponentialRampToValueAtTime(.0008,t+seg);s.connect(fl);fl.connect(g);g.connect(mst);s.start(t);s.stop(t+seg+.05)}
+function osc({f=440,f2=null,seg=.3,vol=.2,tipo='sine',cuando=0,at=.003}){if(!ac)return;const t=ac.currentTime+cuando,o=ac.createOscillator(),g=ac.createGain();o.type=tipo;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+seg);
+ g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+at);g.gain.exponentialRampToValueAtTime(.0008,t+seg);o.connect(g);g.connect(mst);o.start(t);o.stop(t+seg+.02)}
+const SFX={
+ toque(){osc({f:90,f2:45,seg:.18,vol:.35});ruido({seg:.12,f:600,vol:.2})},
+ frotar(){for(let i=0;i<6;i++)ruido({seg:.16,tipo:'bandpass',f:2200+Math.random()*1500,q:1.5,vol:.12,cuando:i*.14,at:.04})},
+ caida(){ruido({seg:.5,tipo:'bandpass',f:600,f2:2200,q:.8,vol:.08,at:.3})},
+ golpe(v=1){osc({f:120,f2:50,seg:.15,vol:.35*v});ruido({seg:.08,f:900,vol:.2*v})},
+ coger(){ruido({seg:.2,tipo:'bandpass',f:1500,q:1,vol:.1,at:.05})},
+ zumbido(seg=2){osc({f:50,seg,vol:.07,tipo:'square',at:.2});for(let i=0;i<8;i++)ruido({seg:.03,tipo:'highpass',f:3000,vol:.15,cuando:Math.random()*seg})},
+ romper(){osc({f:80,f2:35,seg:.5,vol:.45});ruido({seg:.07,tipo:'highpass',f:1800,vol:.7});for(let i=0;i<18;i++)ruido({seg:.04+Math.random()*.12,tipo:'highpass',f:2500+Math.random()*4000,vol:.25*Math.random()+.08,cuando:.02+Math.random()*.6});for(let i=0;i<9;i++)osc({f:3000+Math.random()*4000,seg:.25+Math.random()*.4,vol:.035,cuando:.1+Math.random()*.9})},
+ apagar(){osc({f:900,f2:60,seg:.35,vol:.12});ruido({seg:.25,tipo:'highpass',f:4000,vol:.08})},
+ amoladora(seg=5){osc({f:180,f2:200,seg,vol:.08,tipo:'sawtooth',at:.3});osc({f:3400,f2:3600,seg,vol:.03,tipo:'square',at:.3});ruido({seg,tipo:'bandpass',f:5000,q:2,vol:.18,at:.3});for(let i=0;i<14;i++)ruido({seg:.05,tipo:'highpass',f:6000,vol:.1,cuando:.4+Math.random()*(seg-.5)})},
+ magia(){[784,988,1175,1568,1976].forEach((f,i)=>osc({f,seg:.8,vol:.06,cuando:i*.09}))},
+ ding(){osc({f:1318,seg:1.2,vol:.12});osc({f:1975,seg:1,vol:.05})}
+};
+let lang='es';
+function hablar(t){if(!('speechSynthesis' in window))return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=lang==='ca'?'ca-ES':'es-ES';const vs=speechSynthesis.getVoices();const v=vs.find(v=>v.lang.toLowerCase().startsWith(lang))||vs.find(v=>/^es/i.test(v.lang));if(v){u.voice=v;u.lang=v.lang}speechSynthesis.speak(u)}catch(e){}}
+let conectado=false,colMan='#d4202a',colEst='#2fae4a',paso=-1;
+const E={vid:1,sub:'',subT:0,manz:null,naranja:null,mano:0,frotes:[],est:null,apagado:0,corte:0,abierto:0,glitch:0,roto:0,fin:0};
+let tApag=0,tCorte=0,tSale=0,tRoto=0,timers=[];
+function luego(f,ms){timers.push(setTimeout(f,ms))}
+function sub(t){E.sub=t;E.subT=performance.now()}
+function decir(k){const t=DICE[lang][k];sub(t);hablar(t)}
+const TV={
+ video1(){Object.assign(E,{vid:1,sub:'',manz:{en:'mano'},naranja:null,mano:0,frotes:[],est:null,apagado:0,corte:0,abierto:0,glitch:0,roto:0,fin:0})},
+ hablar1(){decir('h1')},
+ caeManzana(){E.manz={en:'cae',x:.36,y:.45,vy:-.25,vx:.05,rot:0};SFX.caida();luego(()=>decir('m1'),1300)},
+ cogeManzana(){E.manz=null;SFX.coger();luego(()=>decir('g'),400)},
+ naranja(){E.naranja={en:'mano'};decir('n1');luego(()=>{E.naranja={en:'cae',x:.36,y:.45,vy:-.25,vx:.08,rot:0};SFX.caida();luego(()=>decir('n2'),1300)},2800)},
+ cogeNaranja(){E.naranja=null;SFX.coger();luego(()=>decir('n3'),400)},
+ mano(){SFX.toque();E.mano=1},
+ cae(){SFX.frotar();frote();E.est={x:.5,y:-.25,vy:.2,rot:-.3,vr:.6};luego(SFX.caida,600)},
+ cogeEst(){E.est=null;SFX.coger()},
+ limpio(){SFX.frotar();frote();luego(()=>{SFX.frotar();frote()},800);luego(()=>{E.mano=0;E.frotes=[];SFX.ding()},2000)},
+ video2(){E.vid=2;sub('');E.mano=0;E.frotes=[]},
+ falla(){E.glitch=1;SFX.zumbido(2.5)},
+ rompe(){E.glitch=.3;E.roto=1;tRoto=performance.now();SFX.romper();generarGrietas()},
+ apagar(){E.glitch=0;E.apagado=1;tApag=performance.now();SFX.apagar()},
+ cortar(){E.corte=1;tCorte=performance.now();SFX.amoladora(5.5)},
+ sale(){E.abierto=1;tSale=performance.now();luego(()=>decir('s'),600)},
+ final(){E.fin=1;E.apagado=0;E.corte=0;E.abierto=0;E.roto=0;SFX.magia()}
+};
+function frote(){for(let k=0;k<5;k++){const pts=[];let u=.42,v=.38+k*.05;for(let i=0;i<14;i++){u+=.012*(i%2?1:-1)*1.6+(Math.random()-.5)*.01;v+=(Math.random()-.5)*.012;pts.push([u+i*.006,v])}E.frotes.push({pts,w:6+Math.random()*10})}}
+let grietas=[],lineas=[];
+function generarGrietas(){let s=11;const r=()=>(s=(s*16807)%2147483647)/2147483647;grietas=[];const cx=.5,cy=.45,asp=W/H;
+ function rama(x0,y0,ang,len,niv){let px=x0,py=y0;const pts=[[px,py]],n=10+Math.floor(r()*8);for(let i=0;i<n;i++){ang+=(r()-.5)*.45;px+=Math.cos(ang)*len/n/asp;py+=Math.sin(ang)*len/n;pts.push([px,py]);if(niv<2&&r()<.16)rama(px,py,ang+(r()<.5?-1:1)*(.4+r()*.8),len*(.3+r()*.3),niv+1)}grietas.push({pts,w:Math.max(.6,2.2-niv*.7),o:niv*.25+r()*.2})}
+ for(let k=0;k<17;k++)rama(cx,cy,k/17*Math.PI*2+r()*.25,.45+r()*.75,0);
+ lineas=[];for(let i=0;i<12;i++)lineas.push({x:r(),w:1+Math.floor(r()*3),c:['#f0f','#0ff','#fff','#0f6','#f33','#000'][Math.floor(r()*6)]})}
+function irPaso(p){audio();timers.forEach(clearTimeout);timers=[];if(speechSynthesis)try{speechSynthesis.cancel()}catch(e){}
+ if(p<0){paso=-1;TV.video1();return}
+ if(p<paso||p>paso+1){TV.video1();const real=Object.assign({},SFX);for(const k in SFX)SFX[k]=()=>{};const h=hablar;hablar=()=>{};
+  for(let i=1;i<p;i++){const k=G[i].tv;if(['hablar1','falla'].includes(k))continue;TV[k]()}
+  timers.forEach(clearTimeout);timers=[];Object.assign(SFX,real);hablar=h;if(p>=3)E.manz=null;if(p>=5)E.naranja=null;if(p>=8)E.est=null;if(p>=10){E.mano=0;E.frotes=[]}sub('')}
+ paso=p;TV[G[p].tv]()}
+let ultimoN=0;
+escuchar(m=>{conectado=true;if(m.hola)return;if(m.n){if(m.n<=ultimoN)return;ultimoN=m.n}if(m.man)colMan=m.man;if(m.est)colEst=m.est;if(m.lang)lang=m.lang;if(m.p!==undefined&&m.p!==paso)irPaso(m.p)});
+addEventListener('keydown',e=>{audio();if(e.key==='Enter'||e.keyCode===13){conectado=true;if(paso<G.length-1)irPaso(paso+1)}});
+addEventListener('click',()=>{audio();try{const d=document.documentElement;(d.requestFullscreen||d.webkitRequestFullscreen).call(d)}catch(e){}});
+
+function rr(px,py,w,h,r){x.beginPath();x.moveTo(px+r,py);x.arcTo(px+w,py,px+w,py+h,r);x.arcTo(px+w,py+h,px,py+h,r);x.arcTo(px,py+h,px,py,r);x.arcTo(px,py,px+w,py,r);x.closePath()}
+let V={x:0,y:0,w:0,h:0};
+function pagina(){const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#2b2f8f');g.addColorStop(1,'#3d3fbf');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const vh=H*.86,vw=vh*9/16;V={x:W*.32-vw/2,y:H*.07,w:vw,h:vh};const u=H/100,px=W*.53,D=DICE[lang];
+ x.textAlign='left';x.fillStyle='#fff';x.font=`800 ${4.2*u}px system-ui`;(E.vid===1?D.t1:D.t2).forEach((s,i)=>x.fillText(s,px,H*.42+i*5.4*u));
+ x.fillStyle='#ffcc33';x.beginPath();x.arc(px+2.8*u,H*.58,2.8*u,0,7);x.fill();x.fillStyle='#000';x.font=`900 ${2.2*u}px system-ui`;x.textAlign='center';x.fillText(E.vid===1?'CI':'LM',px+2.8*u,H*.58+.8*u);
+ x.textAlign='left';x.fillStyle='#fff';x.font=`600 ${3*u}px system-ui`;x.fillText(E.vid===1?'@cienciaexpress':'@lumimarcshows',px+7*u,H*.58+1*u);
+ x.fillText(D.sus,px+1*u,H*.68);x.font=`${4*u}px system-ui`;x.fillText('♡      💬      ↻      ⋮',px+1*u,H*.79)}
+function fruta(px,py,r,col,tipo,rot=0){x.save();x.translate(px,py);x.rotate(rot);const g=x.createRadialGradient(-r*.35,-r*.35,r*.1,0,0,r);g.addColorStop(0,'#ffffffaa');g.addColorStop(.25,col);g.addColorStop(1,'#00000066');
+ x.fillStyle=col;x.beginPath();if(tipo==='manzana'){x.moveTo(0,-r*.7);x.bezierCurveTo(r*1.1,-r*1.3,r*1.4,r*.6,0,r);x.bezierCurveTo(-r*1.4,r*.6,-r*1.1,-r*1.3,0,-r*.7)}else x.arc(0,0,r,0,7);x.fill();x.fillStyle=g;x.fill();
+ if(tipo==='manzana'){x.strokeStyle='#5a3a1a';x.lineWidth=r*.12;x.beginPath();x.moveTo(0,-r*.7);x.lineTo(r*.1,-r*1.1);x.stroke();x.fillStyle='#3a9a3a';x.beginPath();x.ellipse(r*.35,-r*1,r*.3,r*.13,-.5,0,7);x.fill()}
+ else{x.fillStyle='#3a7a2a';x.beginPath();x.arc(0,-r*.9,r*.15,0,7);x.fill()}x.restore()}
+function personaje(t,vx,vy,vw,vh){let g=x.createLinearGradient(0,vy,0,vy+vh);g.addColorStop(0,'#8a2be2');g.addColorStop(.55,'#d94f8a');g.addColorStop(.56,'#c98b55');g.addColorStop(1,'#9b6a3d');x.fillStyle=g;x.fillRect(vx,vy,vw,vh);
+ x.fillStyle='#5a2a8a';for(let i=0;i<4;i++)x.fillRect(vx+vw*.06,vy+vh*(.15+i*.09),vw*.2,vh*.012);x.fillStyle='#fff6';x.fillRect(vx+vw*.6,vy+vh*.1,vw*.3,vh*.2);
+ const cx=vx+vw*.45,cy=vy+vh*.42+Math.sin(t/700)*vh*.004,s=vw*.22,hab=performance.now()-E.subT<3800&&E.sub;const boca=hab?Math.abs(Math.sin(t/90))*s*.12:s*.02;
+ x.fillStyle='#4b2a7a';rr(cx-s*1.2,cy+s*.9,s*2.4,s*2.5,s*.5);x.fill();x.fillStyle='#fff';x.fillRect(cx-s*.25,cy+s*.9,s*.5,s*.8);x.fillStyle='#d22';x.fillRect(cx-s*.08,cy+s*.95,s*.16,s*.7);
+ x.fillStyle='#fff';x.strokeStyle='#111';x.lineWidth=s*.06;x.beginPath();x.arc(cx,cy,s,0,7);x.fill();x.stroke();
+ x.fillStyle='#ddd';x.beginPath();x.arc(cx-s*.85,cy-s*.2,s*.35,0,7);x.arc(cx+s*.85,cy-s*.2,s*.35,0,7);x.fill();
+ x.lineWidth=s*.07;x.beginPath();x.arc(cx-s*.35,cy-s*.05,s*.25,0,7);x.stroke();x.beginPath();x.arc(cx+s*.35,cy-s*.05,s*.25,0,7);x.stroke();
+ const parp=(t%3800)<140;x.fillStyle='#111';if(!parp){const mir=E.manz&&E.manz.en==='cae'||E.naranja&&E.naranja.en==='cae'?s*.08:0;x.beginPath();x.arc(cx-s*.35,cy-s*.05+mir,s*.07,0,7);x.arc(cx+s*.35,cy-s*.05+mir,s*.07,0,7);x.fill()}
+ x.fillStyle='#5a3a2a';x.beginPath();x.ellipse(cx,cy+s*.35,s*.3,s*.1,0,0,7);x.fill();x.fillStyle='#600';x.beginPath();x.ellipse(cx,cy+s*.58,s*.18,boca+s*.02,0,0,7);x.fill();
+ x.strokeStyle='#4b2a7a';x.lineWidth=s*.35;x.lineCap='round';x.beginPath();x.moveTo(cx+s*.9,cy+s*1.3);x.lineTo(cx+s*1.3,cy+s*.75);x.stroke();
+ if(E.manz&&E.manz.en==='mano')fruta(cx+s*1.35,cy+s*.55,s*.32,colMan,'manzana');if(E.naranja&&E.naranja.en==='mano')fruta(cx+s*1.35,cy+s*.55,s*.32,'#f28c1e','naranja')}
+function showLuces(t,vx,vy,vw,vh){x.fillStyle='#05060c';x.fillRect(vx,vy,vw,vh);const h=(t/60)%360;x.globalCompositeOperation='lighter';
+ for(let i=0;i<7;i++){const a=Math.sin(t/900+i*1.2)*.6;x.save();x.translate(vx+vw*(.1+i*.13),vy+vh);x.rotate(a);const lg=x.createLinearGradient(0,0,0,-vh);lg.addColorStop(0,`hsla(${(h+i*50)%360},95%,60%,.5)`);lg.addColorStop(1,'rgba(0,0,0,0)');x.fillStyle=lg;x.beginPath();x.moveTo(-3,0);x.lineTo(-vw*.12,-vh*1.1);x.lineTo(vw*.12,-vh*1.1);x.lineTo(3,0);x.fill();x.restore()}
+ x.globalCompositeOperation='source-over';x.fillStyle='#fff';x.font=`900 ${Math.min(vw,vh)*.12}px system-ui`;x.textAlign='center';x.fillText('LUMI MARC',vx+vw/2,vy+vh*.45);x.fillText('SHOWS',vx+vw/2,vy+vh*.45+Math.min(vw,vh)*.13)}
+function subtitulo(vx,vy,vw,vh){if(!E.sub||performance.now()-E.subT>6500)return;x.font=`900 ${vw*.065}px system-ui`;x.textAlign='center';x.lineJoin='round';
+ const pal=E.sub.split(' '),lin=[];let l='';for(const p of pal){if(x.measureText(l+' '+p).width>vw*.88){lin.push(l);l=p}else l=(l?l+' ':'')+p}lin.push(l);
+ lin.forEach((s,i)=>{const yy=vy+vh*.8+i*vw*.08;x.strokeStyle='#000';x.lineWidth=vw*.018;x.strokeText(s,vx+vw/2,yy);x.fillStyle='#fff';x.fillText(s,vx+vw/2,yy)})}
+function formaMano(s){x.beginPath();x.ellipse(0,22*s,40*s,46*s,0,0,7);for(const [dx,dy,w,h,a] of [[-35,-26,15,46,-.38],[-15,-54,14,54,-.1],[5,-60,14,58,0],[24,-52,13,52,.12],[46,-8,14,42,.75]]){x.save();x.translate(dx*s,dy*s);x.rotate(a);x.moveTo(w/2*s,0);x.ellipse(0,0,w/2*s,h/2*s,0,0,7);x.restore()}}
+function mano(){if(E.mano<=0)return;const s=H/380;x.save();x.translate(W*.5,H*.45);x.globalCompositeOperation='screen';x.globalAlpha=.35;x.shadowBlur=40;x.shadowColor='#78b4ff';x.fillStyle='#5a28a0';formaMano(s*1.08);x.fill();x.restore();
+ x.save();x.translate(W*.5,H*.45);x.globalCompositeOperation='multiply';x.globalAlpha=.85;x.shadowBlur=22;x.shadowColor='#140028';x.fillStyle='#28143c';formaMano(s);x.fill();x.restore();
+ for(const f of E.frotes){x.save();x.globalAlpha=.3;x.strokeStyle='rgba(230,220,210,.6)';x.lineWidth=f.w;x.lineCap='round';x.beginPath();f.pts.forEach(([u,v],i)=>i?x.lineTo(u*W,v*H):x.moveTo(u*W,v*H));x.stroke();x.restore()}}
+function estropajo(){const s=E.est;if(!s)return;const z=Math.min(W,H)*.2;x.save();x.translate(s.x*W,s.y*H);x.rotate(s.rot);let g=x.createLinearGradient(0,-z*.3,0,0);g.addColorStop(0,'#ffe39a');g.addColorStop(1,'#d9a94a');x.fillStyle=g;rr(-z*.8,-z*.3,z*1.6,z*.32,z*.06);x.fill();x.fillStyle=colEst;rr(-z*.8,0,z*1.6,z*.3,z*.04);x.fill();x.fillStyle='#0002';for(let i=0;i<50;i++)x.fillRect(-z*.78+((i*37)%100)/100*z*1.56,-z*.28+((i*53)%100)/100*z*.26,2,2);x.restore()}
+function fisica(o,dt,suelo){if(!o||o.en!=='cae')return;o.vy+=2.2*dt;o.y+=o.vy*dt;o.x+=(o.vx||0)*dt;o.rot+=(o.vr===undefined?2:o.vr)*dt;if(o.y>suelo){o.y=suelo;if(o.vy>.25){o.vy*=-.35;SFX.golpe(Math.min(1,o.vy*2))}else{o.vy=0;o.vx=0;o.vr=0}}}
+function rotura(t){if(!E.roto)return;const k=Math.min(1,(t-tRoto)/600),cx=W*.5,cy=H*.45;
+ x.save();const rad=Math.min(1,(t-tRoto)/4000)*H*.3+H*.05;x.fillStyle='#000';x.shadowBlur=rad*.3;x.shadowColor='#000';x.beginPath();x.ellipse(cx,cy,rad*1.3,rad,0,0,7);x.fill();x.restore();
+ x.save();for(const l of lineas){if(Math.floor(t/600+l.x*10)%4===0)continue;x.fillStyle=l.c;x.fillRect(Math.round(l.x*W),0,l.w,H)}x.restore();
+ x.save();x.lineCap='round';x.lineJoin='round';for(const gr of grietas){const vis=Math.max(0,Math.min(1,(k-gr.o)/(1-gr.o+.001)*1.6));if(vis<=0)continue;const n=Math.max(2,Math.floor(gr.pts.length*vis)),p=gr.pts.slice(0,n);
+  x.beginPath();p.forEach(([a,b],i)=>i?x.lineTo(a*W,b*H):x.moveTo(a*W,b*H));x.strokeStyle='rgba(0,0,0,.55)';x.lineWidth=gr.w*2.4;x.stroke();x.strokeStyle='rgba(255,255,255,.85)';x.lineWidth=gr.w*.8;x.stroke()}x.restore()}
+function apagado(t){if(!E.apagado)return;const d=(t-tApag)/1000;x.fillStyle='#000';
+ if(d<.35){const k=d/.35,h=H*(1-k)*.5;x.fillRect(0,0,W,H/2-h);x.fillRect(0,H/2+h,W,H/2-h);x.fillStyle='#fff';x.globalAlpha=k;x.fillRect(0,H/2-h,W,h*2);x.globalAlpha=1}
+ else if(d<.7){const k=(d-.35)/.35;x.fillRect(0,0,W,H);x.fillStyle='#fff';x.shadowBlur=20;x.shadowColor='#fff';x.fillRect(W/2-W/2*(1-k),H/2-2,W*(1-k),4);x.shadowBlur=0}
+ else{x.fillRect(0,0,W,H);if(d<1.2){x.fillStyle=`rgba(255,255,255,${1.2-d})`;x.beginPath();x.arc(W/2,H/2,4,0,7);x.fill()}}}
+let chispas=[];const RC=()=>({x:W*.25,y:H*.15,w:W*.5,h:H*.7});
+function corte(t,dt){if(!E.corte||E.abierto)return;const d=(t-tCorte)/1000,k=Math.min(1,d/5),R=RC(),per=2*(R.w+R.h),L=per*k;
+ function punto(l){if(l<R.w)return[R.x+l,R.y];l-=R.w;if(l<R.h)return[R.x+R.w,R.y+l];l-=R.h;if(l<R.w)return[R.x+R.w-l,R.y+R.h];l-=R.w;return[R.x,R.y+R.h-l]}
+ x.save();x.strokeStyle='#ff8a1a';x.shadowBlur=18;x.shadowColor='#ff5a00';x.lineWidth=4;x.beginPath();for(let l=0;l<=L;l+=8){const [a,b]=punto(l);l?x.lineTo(a,b):x.moveTo(a,b)}x.stroke();x.restore();
+ if(k<1){const [a,b]=punto(L);for(let i=0;i<7;i++)chispas.push({x:a,y:b,vx:(Math.random()-.3)*650,vy:(Math.random()-.8)*520,v:1});x.save();x.globalCompositeOperation='lighter';const g=x.createRadialGradient(a,b,0,a,b,40);g.addColorStop(0,'rgba(255,230,150,.9)');g.addColorStop(1,'rgba(255,120,0,0)');x.fillStyle=g;x.fillRect(a-40,b-40,80,80);x.restore()}
+ x.save();x.globalCompositeOperation='lighter';chispas=chispas.filter(c=>(c.v-=dt*1.6)>0);for(const c of chispas){c.vy+=900*dt;c.x+=c.vx*dt;c.y+=c.vy*dt;x.strokeStyle=`rgba(255,200,60,${c.v})`;x.lineWidth=2;x.beginPath();x.moveTo(c.x,c.y);x.lineTo(c.x-c.vx*.02,c.y-c.vy*.02);x.stroke()}x.restore()}
+function sale(t){if(!E.abierto)return;const d=(t-tSale)/1000,R=RC(),k=Math.min(1,d/1.2);
+ x.save();x.beginPath();x.rect(R.x,R.y,R.w,R.h);x.clip();showLuces(t,R.x,R.y,R.w,R.h);
+ const cx=R.x+R.w/2,cy=R.y+R.h*(1.3-.75*k),s=R.h*.16;x.fillStyle='#222';rr(cx-s*1.3,cy+s*.9,s*2.6,s*3,s*.5);x.fill();x.fillStyle='#ffcc33';x.font=`900 ${s*.5}px system-ui`;x.textAlign='center';x.fillText('LM',cx,cy+s*1.8);
+ x.fillStyle='#f1c9a5';x.strokeStyle='#111';x.lineWidth=s*.06;x.beginPath();x.arc(cx,cy,s,0,7);x.fill();x.stroke();x.fillStyle='#3a2a1a';x.beginPath();x.arc(cx,cy-s*.35,s*.95,Math.PI*1.05,Math.PI*1.95);x.fill();
+ x.fillStyle='#111';x.beginPath();x.arc(cx-s*.35,cy,s*.09,0,7);x.arc(cx+s*.35,cy,s*.09,0,7);x.fill();const hab=performance.now()-E.subT<4000;x.fillStyle='#600';x.beginPath();x.ellipse(cx,cy+s*.5,s*.25,hab?Math.abs(Math.sin(t/90))*s*.18+s*.03:s*.04,0,0,7);x.fill();
+ subtitulo(R.x,R.y,R.w,R.h);x.restore();x.save();x.strokeStyle='#ff8a1a';x.lineWidth=5;x.shadowBlur=14;x.shadowColor='#f50';x.strokeRect(R.x,R.y,R.w,R.h);x.restore()}
+function qrPantalla(){const g=x.createLinearGradient(0,0,W,H);g.addColorStop(0,'#0b0d18');g.addColorStop(1,'#1a1f40');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const lado=H*.5,qx=W*.5-lado/2,qy=H*.2;x.fillStyle='#fff';rr(qx-14,qy-14,lado+28,lado+28,16);x.fill();
+ try{LumiQR.dibuja(x,qx,qy,lado,location.origin+location.pathname+'?m='+SALA)}catch(e){}
+ x.fillStyle='#ffcc33';x.font=`900 ${H*.06}px system-ui`;x.textAlign='center';x.fillText('📺 TELE MÁGICA · TELE MÀGICA',W/2,H*.12);
+ x.fillStyle='#fff';x.font=`600 ${H*.033}px system-ui`;x.fillText(DICE.es.qr1+' · '+DICE.ca.qr1,W/2,H*.82);x.globalAlpha=.6;x.fillText(SALA,W/2,H*.88);x.globalAlpha=1}
+let tu=0;
+function frame(t){requestAnimationFrame(frame);const dt=Math.min(.05,(t-tu)/1000||0);tu=t;
+ if(!conectado){qrPantalla();return}
+ if(E.fin){showLuces(t,0,0,W,H);x.fillStyle='#ffcc33';x.font=`900 ${H*.07}px system-ui`;x.textAlign='center';x.fillText(DICE[lang].fin,W/2,H*.8);return}
+ pagina();x.save();rr(V.x,V.y,V.w,V.h,V.w*.05);x.clip();if(E.vid===1)personaje(t,V.x,V.y,V.w,V.h);else showLuces(t,V.x,V.y,V.w,V.h);subtitulo(V.x,V.y,V.w,V.h);x.restore();
+ x.strokeStyle='#9fa3ff';x.lineWidth=4;rr(V.x,V.y,V.w,V.h,V.w*.05);x.stroke();
+ fisica(E.manz,dt,.92);fisica(E.naranja,dt,.92);
+ if(E.manz&&E.manz.en==='cae')fruta(E.manz.x*W,E.manz.y*H,H*.05,colMan,'manzana',E.manz.rot);
+ if(E.naranja&&E.naranja.en==='cae')fruta(E.naranja.x*W,E.naranja.y*H,H*.05,'#f28c1e','naranja',E.naranja.rot);
+ mano();if(E.est&&!E.est.quieto){E.est.vy+=2.2*dt;E.est.y+=E.est.vy*dt;E.est.rot+=E.est.vr*dt;if(E.est.y>.84){E.est.y=.84;if(E.est.vy>.25){E.est.vy*=-.32;SFX.golpe()}else{E.est.quieto=true;E.est.rot*=.4}}}estropajo();
+ rotura(t);
+ if(E.glitch){const k=Math.floor(t/400);for(let i=0;i<4;i++){const y=((k*97+i*211)%1000)/1000*H,h=8+((k+i)%5)*10;x.drawImage(cv,0,y*DPR,W*DPR,h*DPR,((k+i)%2?1:-1)*W*.03*E.glitch,y,W,h)}x.fillStyle=k%2?'#0ff3':'#f0f3';x.fillRect(0,((k*53)%100)/100*H,W,20)}
+ apagado(t);corte(t,dt);sale(t)}
+requestAnimationFrame(frame);
+}
+</script>
+</body></html>
