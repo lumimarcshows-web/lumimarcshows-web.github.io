@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noai, noimageai">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <title>Montamos la fuente · Marc y Mamá</title>
 <style>
 :root{--bg:#07142b;--card:#10224a;--sun:#ffd500;--agua:#3fc1ff;--ok:#2ecc71;--mal:#ff5a5a}
@@ -49,12 +50,74 @@ img{width:100%;border-radius:16px;margin:10px 0;display:block;background:#000}
 .mat em{position:absolute;top:12px;right:12px;background:#000b;border-radius:9px;padding:2px 7px;font-style:normal;font-weight:800;font-size:13px}
 .mat.hecho{outline:3px solid var(--ok)}.mat.hecho::after{content:"✓";position:absolute;top:12px;left:12px;background:var(--ok);color:#000;font-weight:900;border-radius:8px;width:26px;height:26px;line-height:26px}
 .mat:active{transform:scale(.96)}
+.roles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.roles button{font:inherit;font-size:44px;border:0;border-radius:20px;padding:18px 8px;background:#ffffff14;color:#fff;display:flex;flex-direction:column;align-items:center;gap:4px}
+.roles b{font-size:20px}.roles span{font-size:13px;opacity:.75}
+.campo{display:block;font-weight:700;font-size:15px;margin:12px 0}
+.campo input{display:block;width:100%;margin-top:6px;font:inherit;font-size:18px;padding:12px;border-radius:12px;border:2px solid #ffffff33;background:#0007;color:#fff}
+.grande{width:100%;font:inherit;font-weight:900;font-size:20px;border:0;border-radius:16px;padding:16px;background:var(--sun);color:#000;margin-top:10px}
+.codigo{font-size:64px;font-weight:900;letter-spacing:14px;color:var(--sun);margin:10px 0}
+.tuya{background:linear-gradient(135deg,#ffd50033,#ffb30022);border:2px solid var(--sun);border-radius:16px;padding:12px 14px;margin:10px 0 6px;font-size:19px;font-weight:800}
+.tuya small{display:block;font-size:12px;letter-spacing:1px;opacity:.8;margin-bottom:2px}
+.suya{font-size:14.5px;opacity:.75;margin:0 0 6px 4px}
+.equipo{display:flex;gap:10px;margin-top:14px}.equipo button{flex:1;font:inherit;font-weight:800;font-size:15px;border:0;border-radius:14px;padding:12px;background:#ffffff1a;color:#fff}
+.burbuja{position:fixed;left:50%;top:90px;transform:translateX(-50%);z-index:20;background:#0b1530f2;border:3px solid;border-radius:18px;padding:14px 16px;font-size:18px;font-weight:800;text-align:center;width:88%;max-width:420px;box-shadow:0 10px 30px #000a;animation:entra .3s}
+.burbuja button{margin-top:10px;font:inherit;font-weight:900;font-size:18px;border:0;border-radius:12px;padding:10px 18px;background:var(--sun);color:#000}
+.tele{width:100%;font:inherit;font-size:16px;border:0;border-radius:16px;padding:14px;background:#3fc1ff22;color:#fff;margin-top:4px}
+body.modoTele main{max-width:none;padding:20px 3vw}
+body.modoTele header{display:none}
+.tv{display:flex;flex-direction:column;gap:2.2vh;min-height:92vh}
+.tvArriba{display:flex;justify-content:space-between;align-items:baseline}
+.tvTit{font-size:4.2vh;font-weight:900}.tvSub{font-size:2.6vh;opacity:.8}
+.tvPaso span{font-size:2.6vh;background:var(--sun);color:#000;font-weight:900;border-radius:10px;padding:.3vh 1vw}
+.tvPaso h1{font-size:9vh;margin:1vh 0 0;line-height:1.05}
+.tvDos{display:grid;grid-template-columns:1fr 1fr;gap:2vw}
+.tvDos div{background:#ffffff12;border-radius:2.4vh;padding:2.4vh 2vw;font-size:3.6vh;font-weight:800;line-height:1.25}
+.tvDos small{display:block;font-size:2vh;letter-spacing:.2em;opacity:.7;margin-bottom:.8vh}
+.tvBarra{height:2.4vh;border-radius:2vh;background:#ffffff1c;overflow:hidden}.tvBarra i{display:block;height:100%;background:linear-gradient(90deg,var(--agua),var(--sun));transition:width .6s}
+.tvPasos{display:flex;gap:1vw;justify-content:space-between}
+.tvPasos b{flex:1;text-align:center;font-size:3.4vh;padding:1.2vh 0;border-radius:1.6vh;background:#ffffff0d;opacity:.5}
+.tvPasos b.ok{background:#2ecc7133;opacity:1;color:#2ecc71}.tvPasos b.ya{background:#ffd50033;opacity:1;outline:3px solid var(--sun)}
+.tvPie{display:flex;justify-content:space-between;font-size:2.8vh;opacity:.9}
+.tvCancion{font-size:2.6vh;opacity:.8;text-align:center}
+body.modoTele .burbuja{top:30vh;font-size:4.5vh;max-width:70vw;width:70vw}
+.tv{display:grid;grid-template-columns:1fr 30vw;gap:2vw;min-height:94vh;position:relative}
+.tv.derecha{padding-right:16vw}.tv.izquierda{padding-left:16vw}
+.tvIzq{display:flex;flex-direction:column;gap:2vh}.tvDer{display:flex;flex-direction:column;gap:2vh}
+.tvArriba{display:flex;justify-content:space-between;align-items:baseline;gap:2vw;flex-wrap:wrap}
+.tvLogo{font-size:3.6vh;font-weight:900}.tvNombres{font-size:2.6vh;font-weight:800}.tvNombres span{font-weight:400;opacity:.7}
+.tvGuiaFila{display:flex;gap:2vw;align-items:center}
+.tvGuiaFila img{width:26vh;height:18vh;object-fit:cover;border-radius:2vh;margin:0}
+.tvGuia{font-size:3.4vh;font-weight:800;color:var(--sun);line-height:1.25}
+.tvCam{position:relative;background:#000;border-radius:2.4vh;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;border:3px solid #ffffff22}
+.tvCam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.tvCam button{position:relative;font:inherit;font-size:2.6vh;font-weight:800;border:0;border-radius:1.6vh;padding:1.4vh 2vw;background:var(--sun);color:#000}
+.tvCamT{position:absolute;bottom:.8vh;left:0;right:0;text-align:center;font-size:1.6vh;opacity:.7}
+.tvAnimo{background:#ffffff10;border-radius:2.4vh;padding:2vh}.tvAnimoT{font-size:2.6vh;font-weight:800;margin-bottom:1vh}
+.tvMedidor{height:3.4vh;border-radius:2vh;background:#ffffff1a;overflow:hidden}.tvMedidor i{display:block;height:100%;background:linear-gradient(90deg,#3fc1ff,#2ecc71,#ffd500,#ff5a5a);background-size:30vw 100%;transition:width .5s}
+.tvMedTxt{font-size:2.6vh;margin-top:1vh;font-weight:700}
+.tvFraseP{font-size:2.6vh;opacity:.85;font-style:italic;text-align:center}
+.tvAnimos{font-size:3.8vh;font-weight:900;text-align:center;color:#fff;background:linear-gradient(135deg,#ff5a9a33,#3fc1ff33);border-radius:2.4vh;padding:2.4vh 1.5vw}
+.tvAnimos.entra{animation:entra .6s}
+.tvFlecha{position:fixed;top:40vh;width:12vw;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5vh;font-size:2.3vh;background:#ffd500;color:#000;font-weight:800;padding:1.2vh 1.6vw;border-radius:2vh;z-index:6;box-shadow:0 0 4vh #ffd50088}
+.tvFlecha .fl{font-size:6vh;line-height:1}
+.tvFlecha.derecha{right:1.5vw;animation:dch 1.2s infinite}.tvFlecha.izquierda{left:1.5vw;animation:izq 1.2s infinite}
+@keyframes dch{50%{transform:translateX(1.2vw)}}@keyframes izq{50%{transform:translateX(-1.2vw)}}
+.tvLado{position:fixed;bottom:1vh;right:1vw;font-size:1.6vh;opacity:.35;display:flex;gap:.5vw;align-items:center;z-index:7}.tvLado button{font:inherit;border:0;border-radius:1vh;background:#fff3;color:#fff;padding:.4vh .8vw}
+.tvIntro{position:fixed;inset:0;z-index:30;background:radial-gradient(circle,#1d3f86,#020814 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;transition:opacity 1.2s}
+.tvIntro div{font-size:14vh;animation:entra 1.5s}.tvIntro h1{font-size:8vh;margin:1vh 0;animation:entra 2s}.tvIntro h1.g{color:var(--sun);font-size:11vh;animation:entra 3s}
+.tvIntro h2{font-size:3vh;opacity:.7;margin:0;letter-spacing:.4em;text-transform:uppercase}.tvIntro h3{font-size:4vh;opacity:.85;animation:entra 4s}
+.tvIntro.fuera{opacity:0}
+.reac{display:flex;gap:8px;margin-top:10px}.reac button{flex:1;font-size:26px;border:0;border-radius:14px;padding:8px 0;background:#ffffff12}
+.vuela{position:fixed;bottom:-10vh;font-size:9vh;z-index:25;animation:vuela 3.4s ease-out forwards;pointer-events:none}
+@keyframes vuela{to{transform:translateY(-110vh) rotate(20deg);opacity:.2}}
 </style>
 </head>
 <body>
 <header>
   <h1>💧 Montamos la fuente <span style="font-weight:500;opacity:.8">· Marc y Mamá</span><button class="voz" id="bVoz">🔊 Leer</button></h1>
   <div class="barra"><i id="prog"></i></div>
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:13px"><span id="estado" style="color:#ffd500">📱 Solo este móvil</span><button class="voz" id="cambiar" style="margin:0">👤 Cambiar</button></div>
 </header>
 <main id="main"></main>
 <div class="pie"><button id="atras">◀ Atrás</button><button id="sig">Siguiente ▶</button></div>
@@ -175,29 +238,241 @@ const PASOS = [
 <div class="truco">💙 Lo habéis montado entre los dos. ¡Equipo Lumimarc!</div>`}
 ];
 
+const TAREAS = [
+ ['Enséñale a mamá cómo va la guía','Ponte cómoda: ¡eres la jefa de seguridad!'],
+ ['Busca Arduino, MOSFET, cables y bombas','Busca la palangana, la toalla y las tijeras'],
+ ['Pon ordenador y Arduino a 1 m del agua','Elige la mesa y pon toalla y palangana'],
+ ['Coloca las bombas con la cámara 📷','Llena la palangana hasta la mitad'],
+ ['Pon un tubito en cada bomba','Corta 2 trocitos de tubo de 1 cm ✂️'],
+ ['Lee la etiqueta: ¿pone 5 V?','Conecta cada bomba 2 segundos y desenchufa'],
+ ['Conecta el MOSFET 1 (mira la tabla)','Sujeta los cables y comprueba los colores'],
+ ['Conecta el MOSFET 2','Comprueba: rojo a V+, negro a V−'],
+ ['Cargador a VIN y GND de los dos MOSFET','Tapa los empalmes con cinta aislante'],
+ ['Conecta los LED (si queréis luces)','Pon los LED en el borde, mirando al chorro'],
+ ['Toca cada cable con el dedo','Lee la lista en voz alta 📋'],
+ ['USB + Show mama + Conectar Arduino','Enchufa el cargador cuando Marc te avise'],
+ ['Pon el show y preséntalo 🎤','¡Disfruta, presentadora!'],
+];
+const LOGROS = {3:'💧 ¡Agua en su sitio!',5:'🧪 ¡Bombas probadas!',8:'⚡ ¡Circuito montado!',10:'🔍 ¡Revisión perfecta!',11:'🚀 ¡La fuente funciona!',12:'🏆 ¡Equipo Lumimarc!'};
+
 let n = +(localStorage.getItem('guia-fuente-paso')||0); if(n>=PASOS.length) n=0;
 let hechos = JSON.parse(localStorage.getItem('guia-fuente-hechos')||'{}');
+let yo = localStorage.getItem('guia-fuente-rol');            // 'marc' | 'mama'
+let perfil = JSON.parse(localStorage.getItem('guia-fuente-perfil')||'{}');   // perfil de mamá
 const main = document.getElementById('main');
-function pinta(){
-  const p = PASOS[n];
+const nombre = r => r==='marc' ? 'Marc' : (perfil.llamar||'Mamá');
+
+// ================= sala: Marc es el centro; Mamá y la Tele se conectan a él (PeerJS, de aparato a aparato) =================
+let peer=null, cons=[], sala=localStorage.getItem('guia-fuente-sala')||'';
+const PREF='lumimarc-fuente-';
+function envia(o, menos){ cons.forEach(c=>{ if(c.open && c!==menos) c.send(o); }); }
+const conectado=()=>cons.some(c=>c.open);
+function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
+function engancha(c){
+  cons.push(c);
+  c.on('open',()=>{ estado('🟢 Equipo conectado',true);
+    c.send({tipo:'hola',rol:yo,perfil:(yo==='mama'||yo==='marc')?perfil:null,n:yo==='marc'?n:undefined,hechos:yo==='marc'?hechos:undefined}); });
+  c.on('data',m=>{ if(yo==='marc' && m.tipo!=='hola') envia(m,c); recibe(m); });
+  c.on('close',()=>{ cons=cons.filter(x=>x!==c); if(yo!=='marc'){ estado('🟡 Se ha cortado. Reconectando…'); setTimeout(conecta,2000);} else estado(conectado()?'🟢 Equipo conectado':'⏳ Esperando… código '+sala,conectado()); });
+}
+function conecta(){
+  if(!sala || !window.Peer) return;
+  try{ if(peer) peer.destroy(); }catch(_){} cons=[];
+  if(yo==='marc'){
+    peer=new Peer(PREF+sala); estado('⏳ Esperando… código '+sala);
+    peer.on('connection',engancha);
+    peer.on('error',e=>{ estado('🟡 Reconectando…'); setTimeout(conecta,3000); });
+  }else{
+    peer=new Peer(); estado('⏳ Buscando el móvil de Marc…');
+    peer.on('open',()=>engancha(peer.connect(PREF+sala,{reliable:true})));
+    peer.on('error',e=>{ estado('🟡 No encuentro a Marc: ¿el código es '+sala+'?'); setTimeout(conecta,3000); });
+  }
+}
+let recibe = function(m){
+  if(m.tipo==='hola'){
+    if(m.perfil && (m.rol==='mama' || (m.rol==='marc' && m.perfil.llamar))){ perfil=m.perfil; localStorage.setItem('guia-fuente-perfil',JSON.stringify(perfil)); }
+    if(m.n!==undefined && yo!=='marc'){ n=m.n; Object.assign(hechos,m.hechos||{}); guardaH(); }
+    if(m.perfil && m.perfil.llamar && m.rol==='mama' && yo!=='mama') burbuja('👋 '+m.perfil.llamar+' se ha unido al equipo','#3fc1ff');
+    if(m.rol==='tele' && yo==='marc') burbuja('📺 ¡La tele está conectada!','#3fc1ff');
+    if(yo==='marc'){ envia({tipo:'hola',rol:'marc',perfil,n,hechos}); }   // reparte el estado a todos
+    pinta(false);
+  }
+  if(m.tipo==='paso'){ n=m.n; pinta(false); }
+  if(m.tipo==='hecho'){ hechos[m.k]=m.v; guardaH(); pinta(false,true); }
+  if(m.tipo==='ayuda'){ if(yo!==m.de){ zumba([200,100,200,100,400]); burbuja('🆘 '+nombre(m.de)+' necesita ayuda en el paso '+(m.n+1),'#ff5a5a', yo==='tele'?null:'¡Voy! 💪', ()=>envia({tipo:'voy',de:yo})); } }
+  if(m.tipo==='voy'){ zumba([80,60,80]); burbuja('💪 '+nombre(m.de)+' va a ayudar','#2ecc71'); }
+  if(m.tipo==='choca'){ zumba([60,40,60]); burbuja('🙌 ¡'+nombre(m.de)+' choca los cinco!','#ffd500', yo==='tele'?null:'🙌 Chocar',()=>{ envia({tipo:'chocado',de:yo}); confeti(); }); }
+  if(m.tipo==='animo'){ if(yo==='tele'){ for(let i=0;i<5;i++) setTimeout(()=>emojiVuela(m.e),i*150); subeEnergia(12);} else { emojiVuela(m.e); } }
+  if(m.tipo==='chocado'){ confeti(); burbuja('🙌 ¡Choque de equipo!','#ffd500'); }
+};
+function guardaH(){ localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); }
+function zumba(p){ try{ navigator.vibrate && navigator.vibrate(p); }catch(_){} }
+function burbuja(t,col,boton,fn){
+  const b=document.createElement('div'); b.className='burbuja'; b.style.borderColor=col;
+  b.innerHTML=`<div>${t}</div>`+(boton?`<button>${boton}</button>`:'');
+  if(boton) b.querySelector('button').onclick=()=>{ fn(); b.remove(); };
+  document.body.appendChild(b); setTimeout(()=>b.remove(), boton?12000:4000);
+}
+
+// ================= pantalla de inicio: ¿quién eres? =================
+function inicio(){
+  document.querySelector('.pie').style.display='none';
+  main.innerHTML = `<div class="paso" style="text-align:center">
+    <div style="font-size:54px">💧🤝</div><h2>Equipo Lumimarc</h2>
+    <p>Montamos la fuente con <b>dos móviles</b>. ¿Quién eres?</p>
+    <div class="roles"><button data-r="marc">👦<b>Marc</b><span>el ingeniero</span></button>
+    <button data-r="mama">👩<b>Mamá</b><span>la jefa de seguridad</span></button></div>
+    <button class="tele" data-r="tele">📺 Esto es la <b>tele</b> (ordenador con HDMI)</button>
+    <p style="font-size:14px;opacity:.7">¿Solo un móvil? Elige igual: funciona sin el otro.</p></div>`;
+  main.querySelectorAll('.roles button, button.tele').forEach(b=>b.onclick=()=>{ yo=b.dataset.r; localStorage.setItem('guia-fuente-rol',yo); yo==='mama'?ficha():(yo==='tele'?salaTele():salaMarc()); });
+}
+function ficha(){
+  main.innerHTML = `<div class="paso"><h2>🎤 Tu ficha de presentadora</h2>
+    <p>Hoy eres parte del show. ¡Cuéntanos!</p>
+    <label class="campo">¿Cómo quieres que te llamemos?<input id="f1" value="${perfil.llamar||'Mamá'}" maxlength="20"></label>
+    <label class="campo">Tu nombre artístico de shows ✨<input id="f2" value="${perfil.artista||''}" placeholder="Ej.: La Reina del Agua" maxlength="30"></label>
+    <label class="campo">Tu canción favorita 🎵<input id="f3" value="${perfil.cancion||''}" placeholder="Para vuestro show" maxlength="40"></label>
+    <label class="campo">Una frase de presentadora 🎙️<input id="f4" value="${perfil.frase||''}" placeholder="Ej.: ¡Que empiece la magia!" maxlength="50"></label>
+    <label class="campo">Código de Marc (te lo dice su móvil)<input id="f5" inputmode="numeric" maxlength="4" value="${sala}" placeholder="4 números" style="font-size:28px;letter-spacing:8px;text-align:center"></label>
+    <button class="grande" id="vamos">¡Entrar al equipo! 🚀</button>
+    <p style="font-size:13px;opacity:.6">Esta ficha solo viaja de tu móvil al de Marc.</p></div>`;
+  document.getElementById('vamos').onclick=()=>{
+    perfil={llamar:f1.value.trim()||'Mamá',artista:f2.value.trim(),cancion:f3.value.trim(),frase:f4.value.trim()};
+    localStorage.setItem('guia-fuente-perfil',JSON.stringify(perfil));
+    sala=f5.value.replace(/\D/g,''); localStorage.setItem('guia-fuente-sala',sala);
+    arranca();
+  };
+}
+function salaMarc(){
+  if(!sala){ sala=String(1000+Math.floor(Math.random()*9000)); localStorage.setItem('guia-fuente-sala',sala); }
+  main.innerHTML = `<div class="paso" style="text-align:center"><h2>👦 Hola, ingeniero</h2>
+    <p>Dile a mamá que abra esta misma web en su móvil, elija <b>Mamá</b> y escriba este código:</p>
+    <div class="codigo">${sala}</div><button class="grande" id="vamos">¡Empezar! ▶</button></div>`;
+  document.getElementById('vamos').onclick=arranca;
+}
+function salaTele(){
+  main.innerHTML = `<div class="paso" style="text-align:center"><h2>📺 La tele del equipo</h2>
+    <p>Escribe el código que sale en el móvil de Marc:</p>
+    <input id="ct" inputmode="numeric" maxlength="4" value="${sala}" style="font:inherit;font-size:40px;letter-spacing:10px;text-align:center;width:220px;padding:10px;border-radius:14px;border:2px solid #ffffff44;background:#0007;color:#fff">
+    <button class="grande" id="vamos">Conectar la tele 📺</button>
+    <p style="font-size:14px;opacity:.7">Consejo: pulsa F11 para pantalla completa.</p></div>`;
+  document.getElementById('vamos').onclick=()=>{ sala=ct.value.replace(/\D/g,''); localStorage.setItem('guia-fuente-sala',sala); arranca(); };
+}
+function arranca(){ document.querySelector('.pie').style.display= yo==='tele'?'none':'flex'; document.body.classList.toggle('modoTele',yo==='tele'); conecta(); pinta(); }
+document.getElementById('cambiar').onclick=()=>{ localStorage.removeItem('guia-fuente-rol'); yo=null; try{peer&&peer.destroy();}catch(_){} inicio(); };
+
+// ================= los pasos =================
+function pinta(avisa=true, suave=false){
+  if(yo==='tele'){ pintaTele(); return; }
+  const p = PASOS[n], t = TAREAS[n]||['',''];
+  const mia = yo==='mama'? t[1] : t[0], otra = yo==='mama'? t[0] : t[1], otro = yo==='mama'? 'marc':'mama';
+  const extra = (n===PASOS.length-1 && perfil.artista) ? `<div class="truco">🎤 Presenta: <b>${perfil.artista}</b>${perfil.frase?` — «${perfil.frase}»`:''}${perfil.cancion?`<br>🎵 Su canción favorita: <b>${perfil.cancion}</b> — ¡la próxima coreografía!`:''}</div>`:'';
+  const y = scrollY;
   main.innerHTML = `<div class="paso"><span class="num">PASO ${n+1} DE ${PASOS.length}</span>
-    <h2>${p.emoji} ${p.t}</h2>${p.img?`<img src="${p.img}" alt="">`:''}${p.html}</div>`;
-  main.querySelectorAll('.mat').forEach((li,i)=>{
-    const k=n+'-m'+i; if(hechos[k]) li.classList.add('hecho');
-    li.onclick=()=>{ li.classList.toggle('hecho'); hechos[k]=li.classList.contains('hecho'); localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); if(navigator.vibrate) navigator.vibrate(25); };
-  });
-  main.querySelectorAll('.lista li').forEach((li,i)=>{
-    const k=n+'-'+i; if(hechos[k]) li.classList.add('hecho');
-    li.onclick=()=>{ li.classList.toggle('hecho'); hechos[k]=li.classList.contains('hecho'); localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); if(navigator.vibrate) navigator.vibrate(25); };
-  });
+    <div class="tuya"><small>👉 TU TAREA, ${nombre(yo).toUpperCase()}</small>${mia}</div>
+    <div class="suya">${otro==='marc'?'👦':'👩'} ${nombre(otro)}: ${otra}</div>
+    <h2>${p.emoji} ${p.t}</h2>${p.img?`<img src="${p.img}" alt="">`:''}${p.html}${extra}
+    <div class="equipo"><button id="bAyuda">🆘 Pedir ayuda</button><button id="bChoca">🙌 Chocar los cinco</button></div>
+    <div class="reac">${['😀','🔥','🥳','💪','❤️'].map(e=>`<button>${e}</button>`).join('')}</div></div>`;
+  const marca=(el,k)=>{ if(hechos[k]) el.classList.add('hecho');
+    el.onclick=()=>{ el.classList.toggle('hecho'); hechos[k]=el.classList.contains('hecho'); guardaH(); envia({tipo:'hecho',k,v:hechos[k]}); zumba(25); compruebaLogro(); }; };
+  main.querySelectorAll('.mat').forEach((li,i)=>marca(li,n+'-m'+i));
+  main.querySelectorAll('.lista li').forEach((li,i)=>marca(li,n+'-'+i));
+  document.getElementById('bAyuda').onclick=()=>{ envia({tipo:'ayuda',de:yo,n}); burbuja(conectado()?'🆘 Aviso enviado a '+nombre(otro):'📵 El otro móvil no está conectado','#ff5a5a'); };
+  main.querySelectorAll('.reac button').forEach(b=>b.onclick=()=>{ envia({tipo:'animo',e:b.textContent}); emojiVuela(b.textContent); zumba(20); });
+  document.getElementById('bChoca').onclick=()=>{ envia({tipo:'choca',de:yo}); burbuja(conectado()?'🙌 ¡Esperando que '+nombre(otro)+' choque!':'📵 El otro móvil no está conectado','#ffd500'); };
   document.getElementById('prog').style.width = (100*(n+1)/PASOS.length)+'%';
   document.getElementById('atras').style.visibility = n? 'visible':'hidden';
   document.getElementById('sig').textContent = n===PASOS.length-1 ? '🎉 ¡Fin!' : 'Siguiente ▶';
-  localStorage.setItem('guia-fuente-paso', n); scrollTo({top:0,behavior:'smooth'});
-  if(n===PASOS.length-1) confeti();
+  localStorage.setItem('guia-fuente-paso', n);
+  if(suave) scrollTo(0,y); else scrollTo({top:0,behavior:'smooth'});
+  if(!suave && avisa===false) { zumba(40); }
+  if(n===PASOS.length-1 && !suave) confeti();
 }
-document.getElementById('sig').onclick = ()=>{ if(n<PASOS.length-1){n++;pinta();} else confeti(); };
-document.getElementById('atras').onclick = ()=>{ if(n>0){n--;pinta();} };
+
+const ANIMOS=['¡Lo estáis haciendo genial! 💪','Paso a paso se llega lejos 🚶','¡Qué equipo tan bueno! 🤝','Manos secas, mente despierta 🧠','Los mejores ingenieros también se equivocan 🔧','¡Cada cable cuenta! 🔌','Respirad hondo… ¡y seguimos! 🌬️','¡La fuente ya casi baila! 💃','Juntos brillamos más ✨','¡Sois imparables! 🚀'];
+const MINI=['Mirad los pasos en el móvil 📱','Todo junto encima de la mesa 🧰','Toalla, palangana, y la electrónica a 1 metro 📏','Bombas a los lados, niebla en el medio 💧','Tubitos de 1 cm = chorros más altos 🚿','Solo 2 segundos y desenchufar 🔌','Pin 2 → SIG · GND → GND · rojo V+ · negro V−','Pin 3 → SIG del MOSFET 2','La bomba NUNCA directa al cargador ⚠️','Pata larga + resistencia → pin','Mamá lee, Marc toca cada cable 👆','USB → Show mama → Conectar Arduino','¡Volumen bajito y a disfrutar! 🎶'];
+let tvHecho=false, energia=20, lado=localStorage.getItem('guia-tv-lado')||'derecha';
+function pintaTele(){
+  if(!tvHecho){ montaTele(); tvHecho=true; }
+  const p=PASOS[n], t=TAREAS[n]||['',''], tot=PASOS.length;
+  const q=id=>document.getElementById(id);
+  q('tvNombres').innerHTML=`👦 Marc <span>el ingeniero</span> &nbsp;+&nbsp; 👩 ${perfil.llamar||'Mamá'} <span>${perfil.artista?'«'+perfil.artista+'»':'la jefa de seguridad'}</span>`;
+  q('tvNum').textContent=`PASO ${n+1} / ${tot}`;
+  q('tvTit').textContent=`${p.emoji} ${p.t}`;
+  q('tvMarc').textContent=t[0]; q('tvMama').textContent=t[1]; q('tvMamaN').textContent='👩 '+(perfil.llamar||'MAMÁ').toUpperCase();
+  q('tvGuia').textContent='💡 '+(MINI[n]||'');
+  const im=q('tvImg'); if(p.img){ im.src=p.img; im.style.display='block'; } else im.style.display='none';
+  q('tvBarraI').style.width=(100*(n+1)/tot)+'%';
+  q('tvPasos').innerHTML=PASOS.map((x,i)=>`<b class="${i<n?'ok':i===n?'ya':''}">${i<n?'✓':x.emoji}</b>`).join('');
+  const hc=Object.keys(hechos).filter(k=>hechos[k]&&!k.startsWith('logro')).length;
+  const lg=Object.keys(LOGROS).filter(k=>hechos['logro'+k]).map(k=>LOGROS[k]);
+  q('tvStats').innerHTML=`✅ <b>${hc}</b> tareas hechas &nbsp; · &nbsp; 🏆 ${lg.length?lg.join(' · '):'¡a por el primer logro!'}`;
+  q('tvCancion').innerHTML=perfil.cancion?`🎵 Nuestra canción: <b>${perfil.cancion}</b>`:'🎵 ¿Qué canción os gusta? ¡Ponedla en la ficha!';
+  q('tvFrase').textContent=perfil.frase?'🎙️ «'+perfil.frase+'»':'';
+}
+function montaTele(){
+  main.innerHTML=`<div class="tv ${lado}">
+   <div class="tvIzq">
+     <div class="tvArriba"><div class="tvLogo">💧 Equipo Lumimarc</div><div id="tvNombres" class="tvNombres"></div></div>
+     <div class="tvPaso"><span id="tvNum"></span><h1 id="tvTit"></h1></div>
+     <div class="tvDos"><div><small>👦 MARC</small><span id="tvMarc"></span></div><div><small id="tvMamaN"></small><span id="tvMama"></span></div></div>
+     <div class="tvGuiaFila"><img id="tvImg" alt=""><div id="tvGuia" class="tvGuia"></div></div>
+     <div class="tvBarra"><i id="tvBarraI"></i></div>
+     <div class="tvPasos" id="tvPasos"></div>
+     <div class="tvPie"><div id="tvStats"></div><div id="tvCancion"></div></div>
+   </div>
+   <div class="tvDer">
+     <div class="tvCam"><video id="tvVideo" playsinline muted></video><button id="tvCamB">📷 Encender cámara</button><div class="tvCamT">Solo se ve aquí · no se graba ni se envía</div></div>
+     <div class="tvAnimo"><div class="tvAnimoT">🔥 ¿Cómo de animados estamos?</div><div class="tvMedidor"><i id="tvMed"></i></div><div id="tvMedTxt" class="tvMedTxt"></div></div>
+     <div id="tvFrase" class="tvFraseP"></div>
+     <div id="tvAnimos" class="tvAnimos"></div>
+   </div>
+   <div id="tvFlecha" class="tvFlecha ${lado}"><div class="fl">${lado==='derecha'?'➜':'⬅'}</div><div>Mirad el<br><b>holograma</b> ✨</div></div>
+   <div class="tvLado"><button id="tvL">⬅</button><span>holograma</span><button id="tvR">➜</button></div>
+  </div><div id="tvIntro" class="tvIntro"><div>💧</div><h1>Lumi Marc Shows</h1><h2>presenta</h2><h1 class="g">La Fuente Mágica</h1><h3>Marc + ${perfil.llamar||'Mamá'}</h3></div>`;
+  setTimeout(()=>{ const i=document.getElementById('tvIntro'); if(i){ i.classList.add('fuera'); setTimeout(()=>i.remove(),1200);} }, 6500);
+  let k=0; const fr=()=>{ const e=document.getElementById('tvAnimos'); if(!e) return; e.classList.remove('entra'); void e.offsetWidth; e.textContent=ANIMOS[k++%ANIMOS.length]; e.classList.add('entra'); };
+  fr(); setInterval(fr, 9000);
+  const pon=l=>{ lado=l; localStorage.setItem('guia-tv-lado',l); document.querySelector('.tv').classList.remove('derecha','izquierda'); document.querySelector('.tv').classList.add(l); const f=document.getElementById('tvFlecha'); f.className='tvFlecha '+l; f.querySelector('.fl').textContent=l==='derecha'?'➜':'⬅'; };
+  document.getElementById('tvL').onclick=()=>pon('izquierda'); document.getElementById('tvR').onclick=()=>pon('derecha');
+  document.getElementById('tvCamB').onclick=camaraTele;
+  setInterval(()=>{ energia=Math.max(5,energia-0.6); pintaMedidor(); }, 500);
+  pintaMedidor();
+}
+function pintaMedidor(){
+  const m=document.getElementById('tvMed'), t=document.getElementById('tvMedTxt'); if(!m) return;
+  m.style.width=energia+'%';
+  t.textContent= energia>80?'🤩 ¡A TOPE!': energia>55?'🥳 ¡Muy animados!': energia>30?'🙂 Contentos': '😴 ¡Moveos un poco! Saludad a la cámara 👋';
+}
+function subeEnergia(v){ energia=Math.min(100,energia+v); pintaMedidor(); }
+async function camaraTele(){
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+    const v=document.getElementById('tvVideo'); v.srcObject=st; await v.play(); document.getElementById('tvCamB').style.display='none';
+    // medidor: cuánto os movéis delante de la cámara
+    const c=document.createElement('canvas'); c.width=64; c.height=48; const g=c.getContext('2d',{willReadFrequently:true}); let ant=null;
+    setInterval(()=>{ g.drawImage(v,0,0,64,48); const d=g.getImageData(0,0,64,48).data; let dif=0;
+      if(ant){ for(let i=0;i<d.length;i+=4) dif+=Math.abs(d[i]-ant[i])+Math.abs(d[i+1]-ant[i+1]); }
+      ant=d.slice(); const mov=dif/(64*48*2*255); if(mov>0.02) subeEnergia(Math.min(6,mov*60)); }, 300);
+  }catch(e){ document.getElementById('tvCamB').textContent='📷 Sin permiso de cámara'; }
+}
+function emojiVuela(e){
+  const d=document.createElement('div'); d.className='vuela'; d.textContent=e; d.style.left=(10+Math.random()*80)+'vw';
+  document.body.appendChild(d); setTimeout(()=>d.remove(),3500);
+}
+function compruebaLogro(){
+  const items=main.querySelectorAll('.lista li, .mat'); if(!items.length) return;
+  if([...items].every(i=>i.classList.contains('hecho')) && !hechos['logro'+n]){
+    hechos['logro'+n]=true; guardaH(); envia({tipo:'hecho',k:'logro'+n,v:true}); envia({tipo:'logro',n});
+    celebra(n);
+  }
+}
+function celebra(k){ if(yo==='tele') subeEnergia(30); confeti(); zumba([100,50,100]); burbuja((LOGROS[k]||'⭐ ¡Paso completado!')+' — ¡en equipo!','#2ecc71'); }
+const _recibe = recibe; recibe = m => { if(m.tipo==='logro'){ celebra(m.n); return; } _recibe(m); };
+function mueve(d){ const nn=n+d; if(nn<0) return; if(nn>=PASOS.length){ confeti(); return; } n=nn; pinta(); envia({tipo:'paso',n}); }
+document.getElementById('sig').onclick = ()=>mueve(1);
+document.getElementById('atras').onclick = ()=>mueve(-1);
 document.getElementById('bVoz').onclick = ()=>{
   if(!window.speechSynthesis) return; speechSynthesis.cancel();
   const txt = main.innerText.replace(/PASO \d+ DE \d+/,'').replace(/[→•·]/g,', ');
@@ -211,7 +486,7 @@ function confeti(){
     d.style.background=c[i%5];d.style.animationDuration=(2+Math.random()*2)+'s';d.style.animationDelay=Math.random()*.6+'s';
     document.body.appendChild(d);setTimeout(()=>d.remove(),5000);}
 }
-pinta();
+if(yo){ arranca(); } else inicio();
 </script>
 </body>
 </html>
