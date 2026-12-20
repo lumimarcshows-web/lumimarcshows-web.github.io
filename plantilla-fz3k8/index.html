@@ -44,7 +44,9 @@ input[type=range]{width:90px;vertical-align:middle}
 <div class="asa" id="a0"></div><div class="asa" id="a1"></div><div class="asa" id="a2"></div><div class="asa" id="a3"></div>
 
 <div id="arriba">
+  <button onclick="location.href='guia.html'">📖 Guía</button>
   <button id="bDet">🎯 Detectar palangana</button>
+  <button id="bSeg">🧲 Seguir</button>
   <button id="bAsas" class="on">✋ Mover esquinas</button>
   <button id="bLuz">🔦 Luz</button>
   <button id="bVoz" class="on">🔊 Voz</button>
@@ -61,23 +63,21 @@ input[type=range]{width:90px;vertical-align:middle}
 
 <script>
 // ---------- plantilla de la fuente de la mamá (vista desde arriba) ----------
-const FUENTE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
-<style>.it{opacity:.55}.it.sel{opacity:1}.t{font:bold 15px system-ui;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4px}</style>
-<rect x="6" y="6" width="388" height="288" rx="26" fill="rgba(0,150,255,.10)" stroke="#00d0ff" stroke-width="6" stroke-dasharray="14 8"/>
-<g class="it" id="p1"><circle cx="95" cy="215" r="30" fill="rgba(0,120,255,.45)" stroke="#4fc3ff" stroke-width="5"/><path d="M95 205v-25m-9 9 9-9 9 9" stroke="#fff" stroke-width="4" fill="none"/><text class="t" x="95" y="262" text-anchor="middle">BOMBA 1</text></g>
-<g class="it" id="p2"><circle cx="305" cy="85" r="30" fill="rgba(0,120,255,.45)" stroke="#4fc3ff" stroke-width="5"/><path d="M305 75v-25m-9 9 9-9 9 9" stroke="#fff" stroke-width="4" fill="none"/><text class="t" x="305" y="132" text-anchor="middle">BOMBA 2</text></g>
-<g class="it" id="p3"><circle cx="85" cy="80" r="28" fill="rgba(220,220,220,.35)" stroke="#fff" stroke-width="5"/><text class="t" x="85" y="125" text-anchor="middle">NEBULIZ. 1</text></g>
-<g class="it" id="p4"><circle cx="315" cy="220" r="28" fill="rgba(220,220,220,.35)" stroke="#fff" stroke-width="5"/><text class="t" x="315" y="265" text-anchor="middle">NEBULIZ. 2</text></g>
-<g class="it" id="p5"><path d="M95 215 C120 120 180 30 200 8 M305 85 C280 60 230 30 200 8 M85 80 C120 40 170 18 200 8 M315 220 C300 140 240 50 200 8" stroke="#ffd500" stroke-width="5" fill="none" stroke-dasharray="10 7"/><text class="t" x="200" y="40" text-anchor="middle">CABLES → BORDE DE ATRÁS</text></g>
-<g class="it" id="p6"><rect x="150" y="-0" width="100" height="0" fill="none"/><text class="t" x="200" y="160" text-anchor="middle" font-size="18">MOSFET y Arduino:</text><text class="t" x="200" y="182" text-anchor="middle">FUERA, detrás, más altos que el agua</text></g>
+const FUENTE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 448">
+<style>.it{opacity:.5}.it.sel{opacity:1}.t{font:bold 15px system-ui;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4px}</style>
+<rect x="5" y="5" width="390" height="438" rx="40" fill="rgba(0,150,255,.10)" stroke="#00d0ff" stroke-width="6" stroke-dasharray="14 8"/>
+<g class="it" id="p1"><circle cx="104" cy="226" r="27" fill="rgba(0,120,255,.5)" stroke="#4fc3ff" stroke-width="5"/><text class="t" x="104" y="232" text-anchor="middle" font-size="20">1</text><text class="t" x="104" y="274" text-anchor="middle">BOMBA 1</text></g>
+<g class="it" id="p2"><circle cx="283" cy="226" r="27" fill="rgba(0,120,255,.5)" stroke="#4fc3ff" stroke-width="5"/><text class="t" x="283" y="232" text-anchor="middle" font-size="20">2</text><text class="t" x="283" y="274" text-anchor="middle">BOMBA 2</text></g>
+<g class="it" id="p3"><circle cx="165" cy="226" r="25" fill="rgba(170,110,255,.5)" stroke="#c9a2ff" stroke-width="5"/><circle cx="222" cy="226" r="25" fill="rgba(170,110,255,.5)" stroke="#c9a2ff" stroke-width="5"/><text class="t" x="165" y="232" text-anchor="middle" font-size="18">N</text><text class="t" x="222" y="232" text-anchor="middle" font-size="18">N</text><text class="t" x="193" y="186" text-anchor="middle">NEBULIZADORES</text></g>
+<g class="it" id="p4"><path d="M104 200 C110 120 170 40 193 6 M283 200 C270 120 215 40 193 6 M165 202 C170 120 185 50 193 6 M222 202 C215 120 200 50 193 6" stroke="#ffd500" stroke-width="5" fill="none" stroke-dasharray="10 7"/><text class="t" x="193" y="80" text-anchor="middle">CABLES → ASA DE ATRÁS</text></g>
+<g class="it" id="p5"><circle cx="193" cy="135" r="20" fill="rgba(150,150,150,.35)" stroke="#bbb" stroke-width="4" stroke-dasharray="6 5"/><circle cx="193" cy="318" r="20" fill="rgba(150,150,150,.35)" stroke="#bbb" stroke-width="4" stroke-dasharray="6 5"/><text class="t" x="193" y="360" text-anchor="middle">3 y 4: LUEGO (sitio libre)</text></g>
 </svg>`;
 const PASOS_FUENTE = [
- {id:'p1', t:'Bomba 1: abajo a la izquierda, con la salida hacia arriba'},
- {id:'p2', t:'Bomba 2: arriba a la derecha, con la salida hacia arriba'},
- {id:'p3', t:'Nebulizador 1: arriba a la izquierda, en el fondo'},
- {id:'p4', t:'Nebulizador 2: abajo a la derecha, en el fondo'},
- {id:'p5', t:'Saca todos los cables por el borde de atrás'},
- {id:'p6', t:'Los MOSFET y el Arduino, fuera, detrás, y más altos que el agua'},
+ {id:'p1', t:'Bomba 1: a la izquierda, en el centro, con la salida hacia arriba'},
+ {id:'p2', t:'Bomba 2: a la derecha, en el centro, con la salida hacia arriba'},
+ {id:'p3', t:'Los dos nebulizadores, juntos en el medio, entre las bombas'},
+ {id:'p4', t:'Todos los cables salen por el asa de atrás'},
+ {id:'p5', t:'Los sitios grises son para las bombas 3 y 4: los dejamos libres'},
 ];
 let pasos = PASOS_FUENTE, n = 0, propia = false;
 
@@ -133,37 +133,68 @@ for(let i=0;i<4;i++){
 const bAsas = document.getElementById('bAsas');
 bAsas.onclick = ()=>{ bAsas.classList.toggle('on'); const v = bAsas.classList.contains('on')?'':'none'; for(let i=0;i<4;i++) document.getElementById('a'+i).style.display=v; };
 
-// ---------- detectar la palangana: tocas y busca la mancha del mismo color ----------
-let detectando = false;
-document.getElementById('bDet').onclick = ()=>{ detectando = true; aviso('👆 Toca la palangana (el plástico, no el agua del centro)'); };
+// ---------- detectar la palangana y SEGUIRLA cuando mueves el móvil ----------
+let detectando = false, ref = null, seguir = false, perdida = 0;
+document.getElementById('bDet').onclick = ()=>{ detectando = true; aviso('👆 Toca el plástico de la palangana (no el agua)'); };
+function mancha(R, semillas, ref, umbral){
+  const W = Math.round(innerWidth/R), H = Math.round(innerHeight/R);
+  const c2 = mancha.c || (mancha.c = document.createElement('canvas')); c2.width=W; c2.height=H;
+  const g = c2.getContext('2d', {willReadFrequently:true}); g.drawImage(cv,0,0,W,H);
+  const d = g.getImageData(0,0,W,H).data, UM = umbral*umbral;
+  const parece = j=>{const dr=d[j]-ref[0],dg=d[j+1]-ref[1],db=d[j+2]-ref[2];return dr*dr+dg*dg+db*db<UM;};
+  let mejor=null;
+  const visto = new Uint8Array(W*H);
+  for(const [px,py] of semillas){
+    const sx=Math.round(px/R), sy=Math.round(py/R); if(sx<0||sy<0||sx>=W||sy>=H) continue;
+    const s0=sy*W+sx; if(visto[s0]||!parece(s0*4)) continue;
+    const cola=[s0]; visto[s0]=1; let tl=[sx,sy],tr=[sx,sy],br=[sx,sy],bl=[sx,sy],cuenta=0;
+    while(cola.length){
+      const q=cola.pop(), x=q%W, y=(q/W)|0; cuenta++;
+      if(x+y<tl[0]+tl[1])tl=[x,y]; if(x+y>br[0]+br[1])br=[x,y];
+      if(x-y>tr[0]-tr[1])tr=[x,y]; if(x-y<bl[0]-bl[1])bl=[x,y];
+      if(x+1<W){const m=q+1;if(!visto[m]&&parece(m*4)){visto[m]=1;cola.push(m);}}
+      if(x>0){const m=q-1;if(!visto[m]&&parece(m*4)){visto[m]=1;cola.push(m);}}
+      if(y+1<H){const m=q+W;if(!visto[m]&&parece(m*4)){visto[m]=1;cola.push(m);}}
+      if(y>0){const m=q-W;if(!visto[m]&&parece(m*4)){visto[m]=1;cola.push(m);}}
+    }
+    if(!mejor||cuenta>mejor.cuenta) mejor={cuenta,P:[tl,tr,br,bl].map(([x,y])=>[x*R+R/2,y*R+R/2])};
+  }
+  return mejor && mejor.cuenta > W*H*0.03 ? mejor.P : null;
+}
 cv.addEventListener('pointerdown', e=>{
   if(!detectando) return; detectando = false; ocultaAviso();
-  const R = 4, W = Math.round(innerWidth/R), H = Math.round(innerHeight/R);
-  const c2 = document.createElement('canvas'); c2.width=W; c2.height=H;
-  const g = c2.getContext('2d', {willReadFrequently:true}); g.drawImage(cv,0,0,W,H);
-  const d = g.getImageData(0,0,W,H).data;
-  const sx = Math.round(e.clientX/R), sy = Math.round(e.clientY/R);
   // color medio alrededor del toque
-  let r0=0,g0=0,b0=0,k=0;
-  for(let y=sy-2;y<=sy+2;y++)for(let x=sx-2;x<=sx+2;x++){if(x<0||y<0||x>=W||y>=H)continue;const j=(y*W+x)*4;r0+=d[j];g0+=d[j+1];b0+=d[j+2];k++;}
-  r0/=k;g0/=k;b0/=k;
-  const visto = new Uint8Array(W*H), cola=[sy*W+sx]; visto[sy*W+sx]=1;
-  let tl=[sx,sy],tr=[sx,sy],br=[sx,sy],bl=[sx,sy],cuenta=0;
-  const UM = 70*70;
-  while(cola.length){
-    const q=cola.pop(), x=q%W, y=(q/W)|0; cuenta++;
-    if(x+y<tl[0]+tl[1])tl=[x,y]; if(x+y>br[0]+br[1])br=[x,y];
-    if(x-y>tr[0]-tr[1])tr=[x,y]; if(x-y<bl[0]-bl[1])bl=[x,y];
-    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
-      const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=W||Y>=H)continue; const m=Y*W+X; if(visto[m])continue;
-      const j=m*4, dr=d[j]-r0, dg=d[j+1]-g0, db=d[j+2]-b0;
-      if(dr*dr+dg*dg+db*db<UM){visto[m]=1;cola.push(m);}
-    }
-  }
-  if(cuenta < W*H*0.03){ aviso('No la encuentro 😕 Prueba a tocar otra parte del borde, o mueve las esquinas amarillas a mano.', 3500); return; }
-  P = [tl,tr,br,bl].map(([x,y])=>[x*R,y*R]);
-  poner(); guarda(); habla('¡Palangana encontrada!'); aviso('✅ ¡Encontrada! Si no cuadra, arrastra las esquinas amarillas.', 2500);
+  const R=4, W=Math.round(innerWidth/R), H=Math.round(innerHeight/R);
+  const c2=document.createElement('canvas'); c2.width=W; c2.height=H;
+  const g=c2.getContext('2d'); g.drawImage(cv,0,0,W,H);
+  const sx=Math.round(e.clientX/R), sy=Math.round(e.clientY/R);
+  const d=g.getImageData(Math.max(0,sx-2),Math.max(0,sy-2),5,5).data;
+  let r=0,gg=0,b=0,k=0; for(let j=0;j<d.length;j+=4){r+=d[j];gg+=d[j+1];b+=d[j+2];k++;}
+  ref=[r/k,gg/k,b/k];
+  const Q = mancha(R, [[e.clientX,e.clientY]], ref, 70);
+  if(!Q){ aviso('No la encuentro 😕 Toca otra parte del borde, o mueve las esquinas amarillas a mano.', 3500); return; }
+  P = Q; poner(); guarda(); seguir = true; bSeg.classList.add('on');
+  habla('¡Palangana encontrada! Ahora puedes mover el móvil.');
+  aviso('✅ ¡Encontrada! Mueve el móvil: la plantilla la sigue.', 2500);
 });
+// seguir: cada poco busca otra vez la mancha, empezando por el borde de donde estaba
+const bSeg = document.getElementById('bSeg');
+bSeg.onclick = ()=>{ if(!ref){ aviso('Primero pulsa 🎯 y toca la palangana', 2200); return; } seguir=!seguir; bSeg.classList.toggle('on',seguir); };
+setInterval(()=>{
+  if(!seguir || !ref || arr>=0 || !video.videoWidth) return;
+  const c=[(P[0][0]+P[1][0]+P[2][0]+P[3][0])/4,(P[0][1]+P[1][1]+P[2][1]+P[3][1])/4];
+  const semillas=[];
+  for(let i=0;i<4;i++){const A=P[i],B=P[(i+1)%4];
+    for(const t of [.25,.5,.75]){const x=A[0]+(B[0]-A[0])*t, y=A[1]+(B[1]-A[1])*t;
+      for(const f of [.06,.12]) semillas.push([x+(c[0]-x)*f, y+(c[1]-y)*f]);}}
+  const Q = mancha(6, semillas, ref, 75);
+  if(!Q){ if(++perdida===8) aviso('🔍 He perdido la palangana. Apunta otra vez o pulsa 🎯', 2500); return; }
+  perdida=0;
+  // que no salte: mezcla suave con la posición anterior
+  for(let i=0;i<4;i++){ P[i][0]+= (Q[i][0]-P[i][0])*0.45; P[i][1]+= (Q[i][1]-P[i][1])*0.45; }
+  poner();
+}, 120);
+
 
 // ---------- pasos ----------
 const pasoEl = document.getElementById('paso');
@@ -203,7 +234,7 @@ document.getElementById('fich').onchange = e=>{
     cargaPlantilla(`<img src="${url}" style="opacity:1">`, w, h); aviso('🖼️ Plantilla cargada. Encájala con las esquinas.', 2500); };
   im.src = url;
 };
-document.getElementById('bFuente').onclick = ()=>{ propia=false; cargaPlantilla(FUENTE,400,300); di(); };
+document.getElementById('bFuente').onclick = ()=>{ propia=false; cargaPlantilla(FUENTE,400,448); di(); };
 
 // ---------- transparencia ----------
 const opa = document.getElementById('opa');
@@ -220,7 +251,7 @@ try{ const g = JSON.parse(localStorage.getItem('plantilla-directo')); if(g){ P=g
 document.getElementById('empezar').onclick = async ()=>{
   try{ await camara(); }catch(err){ alert('No puedo abrir la cámara: '+err.message); return; }
   document.getElementById('inicio').remove();
-  tam(); dibuja(); cargaPlantilla(FUENTE,400,300); capa.style.opacity = opa.value/100;
+  tam(); dibuja(); cargaPlantilla(FUENTE,400,448); capa.style.opacity = opa.value/100;
   try{ await navigator.wakeLock.request('screen'); }catch(_){}
   habla('Hola Marc. Pulsa detectar palangana y tócala en la pantalla.');
 };

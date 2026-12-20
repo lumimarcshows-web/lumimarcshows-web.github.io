@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow, noai, noimageai">
+<title>Montamos la fuente · Marc y Mamá</title>
+<style>
+:root{--bg:#07142b;--card:#10224a;--sun:#ffd500;--agua:#3fc1ff;--ok:#2ecc71;--mal:#ff5a5a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#1d3f86,var(--bg) 60%);color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
+header{position:sticky;top:0;z-index:5;background:#07142bdd;backdrop-filter:blur(8px);padding:calc(env(safe-area-inset-top) + 10px) 14px 10px}
+h1{margin:0;font-size:20px;display:flex;align-items:center;gap:8px}
+.barra{height:10px;border-radius:9px;background:#ffffff1f;margin-top:8px;overflow:hidden}
+.barra i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--agua),var(--sun));transition:width .4s}
+main{max-width:720px;margin:0 auto;padding:14px 14px 130px}
+.paso{background:var(--card);border-radius:22px;padding:18px;box-shadow:0 10px 30px #0006;animation:entra .35s}
+@keyframes entra{from{opacity:0;transform:translateY(16px) scale(.98)}to{opacity:1;transform:none}}
+.num{display:inline-block;background:var(--sun);color:#000;font-weight:900;border-radius:12px;padding:3px 10px;font-size:14px}
+h2{margin:10px 0 6px;font-size:26px;line-height:1.15}
+p{font-size:17px;line-height:1.45;margin:8px 0}
+img{width:100%;border-radius:16px;margin:10px 0;display:block;background:#000}
+.quien{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.quien div{background:#ffffff12;border-radius:16px;padding:12px;font-size:15px;line-height:1.4}
+.quien b{display:block;font-size:16px;margin-bottom:4px}
+.lista{list-style:none;padding:0;margin:10px 0}
+.lista li{display:flex;gap:10px;align-items:flex-start;background:#ffffff0f;border-radius:14px;padding:11px 12px;margin:7px 0;font-size:16px;line-height:1.35;cursor:pointer}
+.lista li::before{content:"";flex:0 0 26px;height:26px;border-radius:8px;border:3px solid #ffffff66}
+.lista li.hecho{opacity:.6;text-decoration:line-through}
+.lista li.hecho::before{background:var(--ok);border-color:var(--ok);content:"✓";color:#000;font-weight:900;text-align:center;line-height:21px}
+.ojo{background:#ff5a5a22;border:2px solid var(--mal);border-radius:16px;padding:11px 13px;font-size:15.5px;line-height:1.4;margin:10px 0}
+.truco{background:#3fc1ff1f;border:2px solid var(--agua);border-radius:16px;padding:11px 13px;font-size:15.5px;line-height:1.4;margin:10px 0}
+.camara{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin:12px 0;padding:16px;border:0;border-radius:18px;font:inherit;font-size:20px;font-weight:900;color:#000;background:linear-gradient(135deg,var(--sun),#ffb300);box-shadow:0 0 0 0 #ffd50088;animation:pulso 1.8s infinite;text-decoration:none}
+@keyframes pulso{70%{box-shadow:0 0 0 16px #ffd50000}100%{box-shadow:0 0 0 0 #ffd50000}}
+.pie{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px 12px calc(env(safe-area-inset-bottom) + 12px);background:linear-gradient(#07142b00,#07142b 35%);z-index:5}
+.pie button{flex:1;font:inherit;font-weight:800;font-size:18px;border:0;border-radius:16px;padding:15px;color:#fff;background:#ffffff1f}
+.pie #sig{flex:2;background:var(--ok);color:#000}
+.voz{background:#ffffff1f;border:0;color:#fff;border-radius:12px;padding:6px 10px;font:inherit;font-size:14px;margin-left:auto}
+.tabla{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
+.tabla td{padding:8px;border-bottom:1px solid #ffffff22;vertical-align:top}
+.tabla td:first-child{font-weight:800;white-space:nowrap}
+.fin{text-align:center;font-size:70px;margin:10px 0}
+.confeti{position:fixed;top:-20px;width:10px;height:14px;z-index:9;animation:cae linear forwards}
+@keyframes cae{to{transform:translateY(110vh) rotate(720deg)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>💧 Montamos la fuente <span style="font-weight:500;opacity:.8">· Marc y Mamá</span><button class="voz" id="bVoz">🔊 Leer</button></h1>
+  <div class="barra"><i id="prog"></i></div>
+</header>
+<main id="main"></main>
+<div class="pie"><button id="atras">◀ Atrás</button><button id="sig">Siguiente ▶</button></div>
+
+<script>
+const PASOS = [
+{t:'¡Bienvenidos!', emoji:'👋', html:`
+<p>Hoy <b>Marc</b> y <b>Mamá</b> montan juntos la fuente. Cada paso dice <b>quién hace qué</b>. Tocad cada tarea para tacharla ✓.</p>
+<div class="quien"><div><b>👦 Marc</b>el ingeniero: cables, Arduino y ordenador</div><div><b>👩 Mamá</b>la jefa de seguridad: enchufes de 230 V y el agua</div></div>
+<div class="ojo">⚠️ <b>Regla de oro:</b> mientras montamos, <b>NADA enchufado</b>. Ni el cargador ni el USB.</div>`},
+
+{t:'El material', emoji:'🧰', img:'img/material.jpg', html:`
+<ul class="lista">
+<li>Arduino Mega + cable USB (el de punta cuadrada)</li>
+<li>2 placas MOSFET rojas (IRF520) + 3 de recambio</li>
+<li>2 bombas pequeñas + 2 nebulizadores</li>
+<li>Cargador de 5 V (el de las bombas) y el de los nebulizadores</li>
+<li>Cables dupont, cinta aislante, tijeras y un tubito</li>
+<li>Ordenador + PartyBox + cable AUX</li>
+<li>Una palangana, una toalla y agua</li>
+</ul>`},
+
+{t:'El sitio', emoji:'📍', html:`
+<div class="quien"><div><b>👩 Mamá</b>Elige una mesa firme cerca de un enchufe. Pon la toalla y la palangana encima.</div><div><b>👦 Marc</b>Pon el ordenador, el Arduino y los MOSFET a <b>1 metro</b> del agua, detrás.</div></div>
+<img src="img/mosfet_fuera.jpg" alt="MOSFET fuera de la palangana">
+<div class="truco">💡 Los MOSFET van en un táper o una bolsa, <b>fuera</b> de la palangana y <b>más altos que el agua</b>.</div>`},
+
+{t:'Bombas y nebulizadores', emoji:'🎯', img:'img/palangana.jpg', html:`
+<p>Así quedan, mirando la palangana <b>desde arriba</b> (el asa de atrás arriba):</p>
+<ul class="lista">
+<li><b>Bomba 1</b> a la izquierda, <b>Bomba 2</b> a la derecha (azules)</li>
+<li>Los <b>2 nebulizadores</b> juntos en el medio (morados)</li>
+<li>Los sitios grises 3 y 4 se quedan libres</li>
+<li>Todos los cables salen por el <b>asa de atrás</b></li>
+<li>Agua: <b>3 dedos</b> por encima de bombas y nebulizadores</li>
+</ul>
+<a class="camara" href="index.html">📷 Colocar con la cámara</a>
+<p style="text-align:center;opacity:.8;font-size:14px">Apunta a la palangana: la plantilla se pega encima y te dice dónde va cada cosa.</p>`},
+
+{t:'Chorros más fuertes', emoji:'🚿', html:`
+<p>El otro día los chorros salían flojos. Truco:</p>
+<ul class="lista">
+<li><b>👩 Mamá</b> corta 2 trocitos de tubo de <b>1 cm</b> con las tijeras</li>
+<li><b>👦 Marc</b> pone uno en la salida de cada bomba, mirando hacia arriba</li>
+</ul>
+<div class="truco">💡 Así el agua sale por un agujero más estrecho y sube más alto.</div>`},
+
+{t:'Probar las bombas solas', emoji:'🧪', html:`
+<p>Antes de cablear, comprobamos que cada bomba funciona:</p>
+<ul class="lista">
+<li><b>Marc</b>: mira la etiqueta del cargador. Tiene que poner <b>5 V</b>. Si pone otra cosa (9 V, 12 V…), <b>para</b> y pregunta a Claude.</li>
+<li><b>Mamá</b>: une el cable <b>rojo</b> de la bomba 1 con el <b>+</b> del cargador y el <b>negro</b> con el <b>−</b>, y enchufa <b>2 segundos</b>. ¿Sale agua?</li>
+<li>Desenchufa y haz lo mismo con la bomba 2</li>
+</ul>
+<div class="ojo">⚠️ Las bombas siempre <b>dentro del agua</b> cuando se encienden. Mamá enchufa y desenchufa.</div>`},
+
+{t:'MOSFET 1 → Bomba 1', emoji:'🔌', img:'img/cables_bombas.jpg', html:`
+<p>Todo desenchufado. <b>Marc</b> conecta:</p>
+<table class="tabla">
+<tr><td>Pin 2</td><td>→ <b>SIG</b> del MOSFET 1 (cable naranja)</td></tr>
+<tr><td>GND Mega</td><td>→ <b>GND</b> del MOSFET 1 (¡importante!)</td></tr>
+<tr><td>Rojo bomba 1</td><td>→ tornillo <b>V+</b></td></tr>
+<tr><td>Negro bomba 1</td><td>→ tornillo <b>V−</b></td></tr>
+</table>
+<div class="truco">💡 VCC del MOSFET: <b>no</b> hace falta conectarlo.</div>`},
+
+{t:'MOSFET 2 → Bomba 2', emoji:'🔌', img:'img/cables_bombas.jpg', html:`
+<table class="tabla">
+<tr><td>Pin 3</td><td>→ <b>SIG</b> del MOSFET 2 (cable amarillo)</td></tr>
+<tr><td>GND Mega</td><td>→ <b>GND</b> del MOSFET 2</td></tr>
+<tr><td>Rojo bomba 2</td><td>→ tornillo <b>V+</b></td></tr>
+<tr><td>Negro bomba 2</td><td>→ tornillo <b>V−</b></td></tr>
+</table>`},
+
+{t:'La corriente de las bombas', emoji:'⚡', img:'img/cables_bombas.jpg', html:`
+<table class="tabla">
+<tr><td>Cargador +</td><td>→ <b>VIN</b> (tornillo de abajo) de los <b>dos</b> MOSFET</td></tr>
+<tr><td>Cargador −</td><td>→ <b>GND</b> (tornillo de abajo) de los <b>dos</b> MOSFET</td></tr>
+</table>
+<div class="ojo">⚠️ La bomba <b>NUNCA</b> va directa al cargador: siempre pasa por V+ y V− del MOSFET. Si no, se queda <b>siempre encendida</b> (¡eso pasó el otro día!).</div>
+<p>Los empalmes, bien tapados con <b>cinta aislante</b>.</p>`},
+
+{t:'Las luces (opcional)', emoji:'💡', img:'img/cables_luces.jpg', html:`
+<table class="tabla">
+<tr><td>Pin 6</td><td>→ resistencia 220 Ω → pata <b>larga</b> LED 1 (cable verde)</td></tr>
+<tr><td>Pin 7</td><td>→ resistencia 220 Ω → pata <b>larga</b> LED 2 (cable rojo)</td></tr>
+<tr><td>Patas cortas</td><td>→ GND del Mega (azul y naranja)</td></tr>
+</table>
+<div class="truco">💡 Los LED, en el borde apuntando a su chorro, <b>no</b> dentro del agua.</div>`},
+
+{t:'Revisión antes de enchufar', emoji:'🔍', html:`
+<p><b>Mamá</b> lee y <b>Marc</b> comprueba con el dedo cada cable:</p>
+<ul class="lista">
+<li>Pin 2 → SIG MOSFET 1 · Pin 3 → SIG MOSFET 2</li>
+<li>GND del Mega llega a los <b>dos</b> MOSFET</li>
+<li>Bombas en <b>V+ / V−</b> (nunca directas al cargador)</li>
+<li>Cargador + y − en VIN / GND de los dos MOSFET</li>
+<li>Ningún cable pelado se toca con otro</li>
+<li>Electrónica seca y lejos del agua · manos secas</li>
+</ul>
+<p>Si os sale todo ✓, hacedle una <b>foto</b> y enviádsela a Claude antes de enchufar. 📸</p>`},
+
+{t:'¡A probar!', emoji:'🚀', html:`
+<ul class="lista">
+<li><b>Marc</b>: conecta el USB del Arduino al ordenador</li>
+<li><b>Mamá</b>: enchufa el cargador de las bombas</li>
+<li><b>Marc</b>: abre <b>Show mama.html</b> → 🔌 Conectar Arduino → Bombas: 2</li>
+<li>Prueba la bomba 1 y luego la 2 con su barra</li>
+</ul>
+<table class="tabla">
+<tr><td>No se enciende</td><td>Falta el GND del Mega al MOSFET, o el SIG no está en su pin</td></tr>
+<tr><td>Siempre encendida</td><td>La bomba va directa al cargador: pásala por V+ / V−</td></tr>
+<tr><td>Muy flojita</td><td>Pon el tubito de 1 cm y sube la barra al máximo</td></tr>
+</table>`},
+
+{t:'¡El show!', emoji:'🎉', html:`
+<div class="fin">⛲🎶✨</div>
+<ul class="lista">
+<li>Conecta el <b>PartyBox</b> con el cable AUX y el volumen bajito</li>
+<li>Pestaña 🎭 <b>Show completo</b> → ▶ Empezar</li>
+<li>¡A disfrutar juntos!</li>
+</ul>
+<div class="truco">💙 Lo habéis montado entre los dos. ¡Equipo Lumimarc!</div>`}
+];
+
+let n = +(localStorage.getItem('guia-fuente-paso')||0); if(n>=PASOS.length) n=0;
+let hechos = JSON.parse(localStorage.getItem('guia-fuente-hechos')||'{}');
+const main = document.getElementById('main');
+function pinta(){
+  const p = PASOS[n];
+  main.innerHTML = `<div class="paso"><span class="num">PASO ${n+1} DE ${PASOS.length}</span>
+    <h2>${p.emoji} ${p.t}</h2>${p.img?`<img src="${p.img}" alt="">`:''}${p.html}</div>`;
+  main.querySelectorAll('.lista li').forEach((li,i)=>{
+    const k=n+'-'+i; if(hechos[k]) li.classList.add('hecho');
+    li.onclick=()=>{ li.classList.toggle('hecho'); hechos[k]=li.classList.contains('hecho'); localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); if(navigator.vibrate) navigator.vibrate(25); };
+  });
+  document.getElementById('prog').style.width = (100*(n+1)/PASOS.length)+'%';
+  document.getElementById('atras').style.visibility = n? 'visible':'hidden';
+  document.getElementById('sig').textContent = n===PASOS.length-1 ? '🎉 ¡Fin!' : 'Siguiente ▶';
+  localStorage.setItem('guia-fuente-paso', n); scrollTo({top:0,behavior:'smooth'});
+  if(n===PASOS.length-1) confeti();
+}
+document.getElementById('sig').onclick = ()=>{ if(n<PASOS.length-1){n++;pinta();} else confeti(); };
+document.getElementById('atras').onclick = ()=>{ if(n>0){n--;pinta();} };
+document.getElementById('bVoz').onclick = ()=>{
+  if(!window.speechSynthesis) return; speechSynthesis.cancel();
+  const txt = main.innerText.replace(/PASO \d+ DE \d+/,'').replace(/[→•·]/g,', ');
+  const u = new SpeechSynthesisUtterance(txt); u.lang='es-ES';
+  const v = speechSynthesis.getVoices().find(v=>/^es(-|_)ES/i.test(v.lang)); if(v) u.voice=v;
+  speechSynthesis.speak(u);
+};
+function confeti(){
+  const c=['#ffd500','#3fc1ff','#2ecc71','#ff5a5a','#c9a2ff'];
+  for(let i=0;i<80;i++){const d=document.createElement('div');d.className='confeti';d.style.left=Math.random()*100+'vw';
+    d.style.background=c[i%5];d.style.animationDuration=(2+Math.random()*2)+'s';d.style.animationDelay=Math.random()*.6+'s';
+    document.body.appendChild(d);setTimeout(()=>d.remove(),5000);}
+}
+pinta();
+</script>
+</body>
+</html>
