@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow, noai, noimageai">
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <title>Montamos la fuente · Marc y Mamá</title>
 <style>
 :root{--bg:#07142b;--card:#10224a;--sun:#ffd500;--agua:#3fc1ff;--ok:#2ecc71;--mal:#ff5a5a}
@@ -111,6 +111,9 @@ body.modoTele .burbuja{top:30vh;font-size:4.5vh;max-width:70vw;width:70vw}
 .reac{display:flex;gap:8px;margin-top:10px}.reac button{flex:1;font-size:26px;border:0;border-radius:14px;padding:8px 0;background:#ffffff12}
 .vuela{position:fixed;bottom:-10vh;font-size:9vh;z-index:25;animation:vuela 3.4s ease-out forwards;pointer-events:none}
 @keyframes vuela{to{transform:translateY(-110vh) rotate(20deg);opacity:.2}}
+.vuela small{display:block;font-size:2.2vh;font-weight:900;text-align:center;color:#fff;background:#0009;border-radius:1vh;padding:.2vh .6vw;margin-top:-.5vh}
+body:not(.modoTele) .vuela small{font-size:14px}
+.tvEstado{font-size:2vh;font-weight:700;margin-left:1vw}
 </style>
 </head>
 <body>
@@ -255,91 +258,98 @@ const TAREAS = [
 ];
 const LOGROS = {3:'💧 ¡Agua en su sitio!',5:'🧪 ¡Bombas probadas!',8:'⚡ ¡Circuito montado!',10:'🔍 ¡Revisión perfecta!',11:'🚀 ¡La fuente funciona!',12:'🏆 ¡Equipo Lumimarc!'};
 
-let n = +(localStorage.getItem('guia-fuente-paso')||0); if(n>=PASOS.length) n=0;
-let hechos = JSON.parse(localStorage.getItem('guia-fuente-hechos')||'{}');
-let yo = localStorage.getItem('guia-fuente-rol');            // 'marc' | 'mama'
-let perfil = JSON.parse(localStorage.getItem('guia-fuente-perfil')||'{}');   // perfil de mamá
-const main = document.getElementById('main');
-const nombre = r => r==='marc' ? 'Marc' : (perfil.llamar||'Mamá');
+const VERSION='v5';
+// ====== estado (claves nuevas en v5: todos rellenan la ficha otra vez) ======
+const K='gf5-';
+const lee=(k,d)=>{ try{ const v=localStorage.getItem(K+k); return v===null?d:JSON.parse(v);}catch(_){return d;} };
+const graba=(k,v)=>localStorage.setItem(K+k,JSON.stringify(v));
+let n=lee('paso',0); if(n>=PASOS.length) n=0;
+let pasoTs=localStorage.getItem(K+'paso')===null?0:lee('pasoTs',0);
+let hts=lee('hts',{});                       // tarea -> [hecho, cuándo]
+let hechos={}; for(const k in hts) hechos[k]=hts[k][0];
+let yo=lee('rol',null);                       // 'marc' | 'mama' | 'tele'
+let perfiles=lee('perfiles',{marc:null,mama:null});   // {p, ts}
+const pf=r=>(perfiles[r]&&perfiles[r].p)||{};
+let perfil=pf('mama');                        // ficha de mamá (lo usa la tele y el final)
+const main=document.getElementById('main');
+const nombre=r=> r==='marc' ? (pf('marc').llamar||'Marc') : r==='mama' ? (pf('mama').llamar||'Mamá') : 'La tele';
+function guardaH(){ graba('hts',hts); }
 
-// ================= sala: Marc es el centro; Mamá y la Tele se conectan a él (PeerJS, de aparato a aparato) =================
-// v2: latido cada 2 s, cola de mensajes, reconexión sola y pantalla siempre encendida
-let peer=null, cons=[], sala=localStorage.getItem('guia-fuente-sala')||'', cola=[];
-const PREF='lumimarc-fuente-';
-const vivo=c=>c.open && Date.now()-(c.ultimo||0)<7000;
-const conectado=()=>cons.some(vivo);
-function envia(o, menos){
-  const ok=cons.filter(c=>vivo(c) && c!==menos);
-  ok.forEach(c=>{ try{ c.send(o); }catch(_){} });
-  if(!ok.length && !menos && o.tipo!=='ping' && o.tipo!=='hola') cola.push(o);   // se envía cuando vuelva la conexión
+// ====== conexión: 2 servidores MQTT a la vez (si uno falla, va el otro); mensajes cifrados ======
+const BASE='lumimarcshows/fz3k8/Tz8qW4m/'+(/prueba/.test(location.search)?'prueba'+(location.search.match(/prueba(\d*)/)[1]||'')+'/':'');
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const yoId=Math.random().toString(36).slice(2,10);
+let clientes=[], vistos=new Set(), vivos={}, llave=null, unidos={};
+async function prepLlave(){ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fuente-mama-equipo-lumimarc-Tz8qW4m'));
+  llave=await crypto.subtle.importKey('raw',h,'AES-GCM',false,['encrypt','decrypt']); }
+async function cifra(o){ const iv=crypto.getRandomValues(new Uint8Array(12));
+  const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},llave,new TextEncoder().encode(JSON.stringify(o))));
+  const t=new Uint8Array(12+c.length); t.set(iv); t.set(c,12); let b=''; t.forEach(x=>b+=String.fromCharCode(x)); return btoa(b); }
+async function descifra(s){ const t=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+  const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:t.slice(0,12)},llave,t.slice(12)); return JSON.parse(new TextDecoder().decode(d)); }
+async function publica(tema,o,retener){
+  o.id=o.id||yoId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,6); o.desde=yoId; o.v=VERSION;
+  const txt=await cifra(o);
+  clientes.forEach(c=>{ if(c.connected) c.publish(BASE+tema,txt,{qos:1,retain:!!retener}); });
 }
-function vaciaCola(){ const q=cola; cola=[]; q.forEach(o=>envia(o)); }
-function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
-function pintaEstado(){
-  if(!sala) return;
-  if(yo==='marc'){
-    const m=cons.some(c=>vivo(c)&&c.rol==='mama'), t=cons.some(c=>vivo(c)&&c.rol==='tele');
-    estado(`código ${sala} · 👩 ${m?'🟢':'⚪'} · 📺 ${t?'🟢':'⚪'}`, m||t);
-  } else estado(conectado()?'🟢 Conectado con Marc':'🟡 Buscando a Marc… (código '+sala+')', conectado());
-}
-function engancha(c){
-  c.ultimo=Date.now(); cons.push(c);
-  c.on('open',()=>{ c.ultimo=Date.now();
-    c.send({tipo:'hola',rol:yo,perfil:(yo==='mama'||yo==='marc')?perfil:null,n:yo==='marc'?n:undefined,hechos:yo==='marc'?hechos:undefined});
-    setTimeout(vaciaCola,300); pintaEstado(); });
-  c.on('data',m=>{ c.ultimo=Date.now(); if(m.tipo==='ping') return; if(m.tipo==='hola') c.rol=m.rol;
-    if(yo==='marc' && m.tipo!=='hola') envia(m,c); recibe(m); pintaEstado(); });
-  c.on('close',()=>{ cons=cons.filter(x=>x!==c); pintaEstado(); });
-  c.on('error',()=>{ cons=cons.filter(x=>x!==c); pintaEstado(); });
-}
-let reintento=null;
+const envia=o=>{ o.de=o.de||yo; publica('ev',o,false); };
 function conecta(){
-  if(!sala || !window.Peer) return;
-  clearTimeout(reintento);
-  try{ if(peer) peer.destroy(); }catch(_){} cons=[];
-  if(yo==='marc'){
-    peer=new Peer(PREF+sala); estado('⏳ Abriendo la sala '+sala+'…');
-    peer.on('open',pintaEstado);
-    peer.on('connection',engancha);
-    peer.on('disconnected',()=>{ try{ peer.reconnect(); }catch(_){ } });
-    peer.on('error',e=>{ if(e.type==='peer-unavailable') return; estado('🟡 Abriendo la sala… (espera)'); reintento=setTimeout(conecta,3000); });
-  }else{
-    peer=new Peer(); estado('⏳ Buscando a Marc…');
-    peer.on('open',()=>engancha(peer.connect(PREF+sala,{reliable:true})));
-    peer.on('error',e=>{ estado('🟡 Marc no aparece: ¿tiene la web abierta? código '+sala); reintento=setTimeout(conecta,3000); });
-  }
+  if(!window.mqtt || clientes.length) return;
+  BROKERS.forEach(url=>{
+    const c=mqtt.connect(url,{clientId:'lm-'+yoId+'-'+clientes.length,reconnectPeriod:2000,connectTimeout:8000,keepalive:20,clean:true});
+    c.on('connect',()=>{ c.subscribe(BASE+'#',{qos:1}); pintaEstado(); latido(); });
+    c.on('close',pintaEstado); c.on('offline',pintaEstado); c.on('error',()=>{});
+    c.on('message',async(t,buf)=>{ try{
+      const m=await descifra(buf.toString()); const tema=t.slice(BASE.length);
+      if(vistos.has(m.id)) return; vistos.add(m.id);
+      llega(tema,m); }catch(_){ } });
+    clientes.push(c);
+  });
 }
-// latido: si en 8 s no llega nada, reconecta
-setInterval(()=>{
-  if(!yo || !sala || !peer) return;
-  cons.forEach(c=>{ if(c.open) try{ c.send({tipo:'ping'}); }catch(_){} });
-  cons=cons.filter(c=>Date.now()-(c.ultimo||0)<15000);
-  if(yo!=='marc' && !conectado() && !cons.some(c=>!c.open && Date.now()-c.ultimo<6000)) conecta();
-  pintaEstado();
-},2000);
-// al volver a la web (después de bloquear el móvil o ir a otra app) reconecta enseguida
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && yo && sala){ pideLuz(); if(!conectado()) conecta(); } });
-// pantalla siempre encendida mientras la guía está abierta
-let luz=null; async function pideLuz(){ try{ if('wakeLock' in navigator){ luz=await navigator.wakeLock.request('screen'); } }catch(_){} }
-document.addEventListener('click',()=>{ if(!luz) pideLuz(); },{once:true});
+const enLinea=()=>clientes.some(c=>c.connected);
+function latido(){ if(yo) publica('vivo/'+yo,{t:Date.now(),nom:nombre(yo)},false); }
+setInterval(latido,3000);
+setInterval(pintaEstado,1000);
+function llega(tema,m){
+  if(tema.startsWith('vivo/')){ const r=tema.slice(5); if(m.desde===yoId) return;
+    if(!vivos[r] && r!==yo && !unidos[r]){ unidos[r]=1; burbuja((r==='tele'?'📺 ¡La tele está conectada!':'👋 '+nombre(r)+' está en el equipo'),'#3fc1ff'); }
+    vivos[r]={t:Date.now(),v:m.v}; return; }
+  if(tema==='st/paso'){ if(m.ts>=pasoTs){ pasoTs=m.ts; graba('pasoTs',pasoTs); const cambio=m.n!==n; n=m.n; graba('paso',n); if(cambio && yo) pinta(false); } return; }
+  if(tema==='st/hechos'){ let cambio=false; for(const k in m.h){ const [v,ts]=m.h[k]; if(!hts[k]||ts>hts[k][1]){ hts[k]=[v,ts]; hechos[k]=v; cambio=true; } }
+    if(cambio){ guardaH(); if(yo) pinta(false,true); } return; }
+  if(tema.startsWith('st/perfil/')){ const r=tema.slice(10); if(!perfiles[r]||m.ts>perfiles[r].ts){ perfiles[r]={p:m.p,ts:m.ts}; graba('perfiles',perfiles); perfil=pf('mama'); if(yo) pinta(false,true); } return; }
+  if(tema==='ev' && m.desde!==yoId) recibe(m);
+}
+function pubPaso(){ pasoTs=Date.now(); graba('pasoTs',pasoTs); graba('paso',n); publica('st/paso',{n,ts:pasoTs},true); }
+function pubHecho(k,v){ hts[k]=[v,Date.now()]; hechos[k]=v; guardaH(); publica('st/hechos',{h:hts},true); }
+function pubPerfil(r,p){ perfiles[r]={p,ts:Date.now()}; graba('perfiles',perfiles); perfil=pf('mama'); publica('st/perfil/'+r,{p,ts:perfiles[r].ts},true); }
+
+// ====== estado arriba: versión + quién está conectado ======
+function puntos(){
+  const ahora=Date.now(), r=x=> x===yo ? (enLinea()?'🟢':'🟡') : (vivos[x]&&ahora-vivos[x].t<9000?'🟢':'⚪');
+  const avisos=Object.entries(vivos).filter(([x,o])=>ahora-o.t<9000 && o.v!==VERSION).map(([x,o])=>`⚠️ ${x==='tele'?'📺':nombre(x)} tiene ${o.v}: recargad`);
+  return {txt:`${VERSION} · 👦${r('marc')} 👩${r('mama')} 📺${r('tele')}`+(avisos.length?' · '+avisos.join(' · '):''), ok:enLinea()&&!avisos.length};
+}
+function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
+function pintaEstado(){ const p=puntos(); estado(enLinea()? p.txt : `${VERSION} · 🟡 Conectando… (¿hay internet?)`, p.ok);
+  const tv=document.getElementById('tvEstado'); if(tv){ tv.textContent=enLinea()?p.txt:`${VERSION} · 🟡 Conectando…`; tv.style.color=p.ok?'#2ecc71':'#ffd500'; } }
+
+// ====== se actualiza sola: si hay versión nueva publicada, recarga ======
+setInterval(async()=>{ try{ const t=await (await fetch(location.pathname+'?x='+Date.now(),{cache:'no-store'})).text();
+  const m=t.match(/const VERSION='v(\d+)'/); if(m && +m[1]>+VERSION.slice(1)) location.replace(location.pathname+'?v='+m[1]); }catch(_){} }, 30000);
+
+// pantalla siempre encendida
+let luz=null; async function pideLuz(){ try{ if('wakeLock' in navigator){ luz=await navigator.wakeLock.request('screen'); luz.addEventListener('release',()=>luz=null); } }catch(_){} }
+document.addEventListener('click',()=>{ if(!luz) pideLuz(); });
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'){ pideLuz(); latido(); clientes.forEach(c=>{ if(!c.connected) try{c.reconnect();}catch(_){} }); } });
+
 let recibe = function(m){
-  if(m.tipo==='hola'){
-    if(m.perfil && (m.rol==='mama' || (m.rol==='marc' && m.perfil.llamar))){ perfil=m.perfil; localStorage.setItem('guia-fuente-perfil',JSON.stringify(perfil)); }
-    if(m.n!==undefined && yo!=='marc'){ n=m.n; Object.assign(hechos,m.hechos||{}); guardaH(); }
-    if(m.perfil && m.perfil.llamar && m.rol==='mama' && yo!=='mama') burbuja('👋 '+m.perfil.llamar+' se ha unido al equipo','#3fc1ff');
-    if(m.rol==='tele' && yo==='marc') burbuja('📺 ¡La tele está conectada!','#3fc1ff');
-    if(yo==='marc'){ envia({tipo:'hola',rol:'marc',perfil,n,hechos}); }   // reparte el estado a todos
-    pinta(false);
-  }
-  if(m.tipo==='paso'){ n=m.n; pinta(false); }
-  if(m.tipo==='hecho'){ hechos[m.k]=m.v; guardaH(); pinta(false,true); }
-  if(m.tipo==='ayuda'){ if(yo!==m.de){ zumba([200,100,200,100,400]); burbuja('🆘 '+nombre(m.de)+' necesita ayuda en el paso '+(m.n+1),'#ff5a5a', yo==='tele'?null:'¡Voy! 💪', ()=>envia({tipo:'voy',de:yo})); } }
+  if(m.tipo==='ayuda'){ zumba([200,100,200,100,400]); burbuja('🆘 '+nombre(m.de)+' necesita ayuda en el paso '+(m.n+1),'#ff5a5a', yo==='tele'?null:'¡Voy! 💪', ()=>envia({tipo:'voy'})); }
   if(m.tipo==='voy'){ zumba([80,60,80]); burbuja('💪 '+nombre(m.de)+' va a ayudar','#2ecc71'); }
-  if(m.tipo==='choca'){ zumba([60,40,60]); burbuja('🙌 ¡'+nombre(m.de)+' choca los cinco!','#ffd500', yo==='tele'?null:'🙌 Chocar',()=>{ envia({tipo:'chocado',de:yo}); confeti(); }); }
-  if(m.tipo==='animo'){ if(yo==='tele'){ for(let i=0;i<5;i++) setTimeout(()=>emojiVuela(m.e),i*150); subeEnergia(12);} else { emojiVuela(m.e); } }
-  if(m.tipo==='chocado'){ confeti(); burbuja('🙌 ¡Choque de equipo!','#ffd500'); }
+  if(m.tipo==='choca'){ zumba([60,40,60]); burbuja('🙌 ¡'+nombre(m.de)+' choca los cinco!','#ffd500', yo==='tele'?null:'🙌 Chocar',()=>{ envia({tipo:'chocado'}); confeti(); }); }
+  if(m.tipo==='animo'){ const q=nombre(m.de); if(yo==='tele'){ for(let i=0;i<4;i++) setTimeout(()=>emojiVuela(m.e,q),i*180); subeEnergia(12);} else { emojiVuela(m.e,q); zumba(30); } }
+  if(m.tipo==='chocado'){ confeti(); burbuja('🙌 ¡Choque de equipo con '+nombre(m.de)+'!','#ffd500'); }
 };
-function guardaH(){ localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); }
 function zumba(p){ try{ navigator.vibrate && navigator.vibrate(p); }catch(_){} }
 function burbuja(t,col,boton,fn){
   const b=document.createElement('div'); b.className='burbuja'; b.style.borderColor=col;
@@ -348,59 +358,43 @@ function burbuja(t,col,boton,fn){
   document.body.appendChild(b); setTimeout(()=>b.remove(), boton?12000:4000);
 }
 
-// ================= pantalla de inicio: ¿quién eres? =================
+// ====== pantalla de inicio: ¿quién eres? (sin códigos) ======
 function inicio(){
   document.querySelector('.pie').style.display='none';
   main.innerHTML = `<div class="paso" style="text-align:center">
     <div style="font-size:54px">💧🤝</div><h2>Equipo Lumimarc</h2>
-    <p>Montamos la fuente con <b>dos móviles</b>. ¿Quién eres?</p>
+    <p>Montamos la fuente con <b>dos móviles</b> y la <b>tele</b>. ¿Quién eres?</p>
     <div class="roles"><button data-r="marc">👦<b>Marc</b><span>el ingeniero</span></button>
     <button data-r="mama">👩<b>Mamá</b><span>la jefa de seguridad</span></button></div>
     <button class="tele" data-r="tele">📺 Esto es la <b>tele</b> (ordenador con HDMI)</button>
-    <p style="font-size:14px;opacity:.7">¿Solo un móvil? Elige igual: funciona sin el otro.</p></div>`;
-  main.querySelectorAll('.roles button, button.tele').forEach(b=>b.onclick=()=>{ yo=b.dataset.r; localStorage.setItem('guia-fuente-rol',yo); yo==='mama'?ficha():(yo==='tele'?salaTele():salaMarc()); });
+    <p style="font-size:13px;opacity:.6">Versión ${VERSION} · sin códigos: se conectan solos</p></div>`;
+  main.querySelectorAll('.roles button, button.tele').forEach(b=>b.onclick=()=>{ yo=b.dataset.r; graba('rol',yo); yo==='tele'?arranca():ficha(); });
 }
 function ficha(){
-  main.innerHTML = `<div class="paso"><h2>🎤 Tu ficha de presentadora</h2>
-    <p>Hoy eres parte del show. ¡Cuéntanos!</p>
-    <label class="campo">¿Cómo quieres que te llamemos?<input id="f1" value="${perfil.llamar||'Mamá'}" maxlength="20"></label>
-    <label class="campo">Tu nombre artístico de shows ✨<input id="f2" value="${perfil.artista||''}" placeholder="Ej.: La Reina del Agua" maxlength="30"></label>
-    <label class="campo">Tu canción favorita 🎵<input id="f3" value="${perfil.cancion||''}" placeholder="Para vuestro show" maxlength="40"></label>
-    <label class="campo">Una frase de presentadora 🎙️<input id="f4" value="${perfil.frase||''}" placeholder="Ej.: ¡Que empiece la magia!" maxlength="50"></label>
-    <label class="campo">Código de Marc (te lo dice su móvil)<input id="f5" inputmode="numeric" maxlength="4" value="${sala}" placeholder="4 números" style="font-size:28px;letter-spacing:8px;text-align:center"></label>
+  const es=yo==='marc', p=pf(yo);
+  main.innerHTML = `<div class="paso"><h2>🎤 Tu ficha de ${es?'presentador':'presentadora'}</h2>
+    <p>Hoy sois las estrellas del show. ¡Cuéntanos!</p>
+    <label class="campo">¿Cómo quieres que te llamemos?<input id="f1" value="${p.llamar||(es?'Marc':'Mamá')}" maxlength="20"></label>
+    <label class="campo">Tu nombre artístico de shows ✨<input id="f2" value="${p.artista||''}" placeholder="${es?'Ej.: Lumi Marc':'Ej.: La Reina del Agua'}" maxlength="30"></label>
+    <label class="campo">Tu canción favorita 🎵<input id="f3" value="${p.cancion||''}" placeholder="Para vuestro show" maxlength="40"></label>
+    <label class="campo">Una frase de ${es?'presentador':'presentadora'} 🎙️<input id="f4" value="${p.frase||''}" placeholder="Ej.: ¡Que empiece la magia!" maxlength="50"></label>
     <button class="grande" id="vamos">¡Entrar al equipo! 🚀</button>
-    <p style="font-size:13px;opacity:.6">Esta ficha solo viaja de tu móvil al de Marc.</p></div>`;
+    <p style="font-size:13px;opacity:.6">Solo lo verá vuestro equipo (va cifrado).</p></div>`;
   document.getElementById('vamos').onclick=()=>{
-    perfil={llamar:f1.value.trim()||'Mamá',artista:f2.value.trim(),cancion:f3.value.trim(),frase:f4.value.trim()};
-    localStorage.setItem('guia-fuente-perfil',JSON.stringify(perfil));
-    sala=f5.value.replace(/\D/g,''); localStorage.setItem('guia-fuente-sala',sala);
-    arranca();
+    pubPerfil(yo,{llamar:f1.value.trim()||(es?'Marc':'Mamá'),artista:f2.value.trim(),cancion:f3.value.trim(),frase:f4.value.trim()});
+    arranca(); setTimeout(()=>pubPerfil(yo,pf(yo)),2500);   // por si aún estaba conectando
   };
 }
-function salaMarc(){
-  if(!sala){ sala=String(1000+Math.floor(Math.random()*9000)); localStorage.setItem('guia-fuente-sala',sala); }
-  main.innerHTML = `<div class="paso" style="text-align:center"><h2>👦 Hola, ingeniero</h2>
-    <p>Dile a mamá que abra esta misma web en su móvil, elija <b>Mamá</b> y escriba este código:</p>
-    <div class="codigo">${sala}</div><button class="grande" id="vamos">¡Empezar! ▶</button></div>`;
-  document.getElementById('vamos').onclick=arranca;
-}
-function salaTele(){
-  main.innerHTML = `<div class="paso" style="text-align:center"><h2>📺 La tele del equipo</h2>
-    <p>Escribe el código que sale en el móvil de Marc:</p>
-    <input id="ct" inputmode="numeric" maxlength="4" value="${sala}" style="font:inherit;font-size:40px;letter-spacing:10px;text-align:center;width:220px;padding:10px;border-radius:14px;border:2px solid #ffffff44;background:#0007;color:#fff">
-    <button class="grande" id="vamos">Conectar la tele 📺</button>
-    <p style="font-size:14px;opacity:.7">Consejo: pulsa F11 para pantalla completa.</p></div>`;
-  document.getElementById('vamos').onclick=()=>{ sala=ct.value.replace(/\D/g,''); localStorage.setItem('guia-fuente-sala',sala); arranca(); };
-}
-function arranca(){ document.querySelector('.pie').style.display= yo==='tele'?'none':'flex'; document.body.classList.toggle('modoTele',yo==='tele'); conecta(); pinta(); }
-document.getElementById('cambiar').onclick=()=>{ localStorage.removeItem('guia-fuente-rol'); yo=null; try{peer&&peer.destroy();}catch(_){} inicio(); };
+function arranca(){ document.querySelector('.pie').style.display= yo==='tele'?'none':'flex'; document.body.classList.toggle('modoTele',yo==='tele'); conecta(); pinta(); latido(); pintaEstado(); }
+document.getElementById('cambiar').onclick=()=>{ localStorage.removeItem(K+'rol'); yo=null; tvHecho=false; document.body.classList.remove('modoTele'); inicio(); };
+prepLlave();
 
 // ================= los pasos =================
 function pinta(avisa=true, suave=false){
   if(yo==='tele'){ pintaTele(); return; }
   const p = PASOS[n], t = TAREAS[n]||['',''];
   const mia = yo==='mama'? t[1] : t[0], otra = yo==='mama'? t[0] : t[1], otro = yo==='mama'? 'marc':'mama';
-  const extra = (n===PASOS.length-1 && perfil.artista) ? `<div class="truco">🎤 Presenta: <b>${perfil.artista}</b>${perfil.frase?` — «${perfil.frase}»`:''}${perfil.cancion?`<br>🎵 Su canción favorita: <b>${perfil.cancion}</b> — ¡la próxima coreografía!`:''}</div>`:'';
+  const extra = n===PASOS.length-1 ? `<div class="truco">🎤 Presentan: ${['marc','mama'].map(r=>`<b>${pf(r).artista||nombre(r)}</b>${pf(r).frase?` — «${pf(r).frase}»`:''}`).join('<br>')}</div>`:'';
   const y = scrollY;
   main.innerHTML = `<div class="paso"><span class="num">PASO ${n+1} DE ${PASOS.length}</span>
     <div class="tuya"><small>👉 TU TAREA, ${nombre(yo).toUpperCase()}</small>${mia}</div>
@@ -409,16 +403,16 @@ function pinta(avisa=true, suave=false){
     <div class="equipo"><button id="bAyuda">🆘 Pedir ayuda</button><button id="bChoca">🙌 Chocar los cinco</button></div>
     <div class="reac">${['😀','🔥','🥳','💪','❤️'].map(e=>`<button>${e}</button>`).join('')}</div></div>`;
   const marca=(el,k)=>{ if(hechos[k]) el.classList.add('hecho');
-    el.onclick=()=>{ el.classList.toggle('hecho'); hechos[k]=el.classList.contains('hecho'); guardaH(); envia({tipo:'hecho',k,v:hechos[k]}); zumba(25); compruebaLogro(); }; };
+    el.onclick=()=>{ el.classList.toggle('hecho'); pubHecho(k,el.classList.contains('hecho')); zumba(25); compruebaLogro(); }; };
   main.querySelectorAll('.mat').forEach((li,i)=>marca(li,n+'-m'+i));
   main.querySelectorAll('.lista li').forEach((li,i)=>marca(li,n+'-'+i));
-  document.getElementById('bAyuda').onclick=()=>{ envia({tipo:'ayuda',de:yo,n}); burbuja(conectado()?'🆘 Aviso enviado a '+nombre(otro):'⏳ Reconectando… se enviará solo en cuanto vuelva','#ff5a5a'); };
-  main.querySelectorAll('.reac button').forEach(b=>b.onclick=()=>{ envia({tipo:'animo',e:b.textContent}); emojiVuela(b.textContent); zumba(20); });
-  document.getElementById('bChoca').onclick=()=>{ envia({tipo:'choca',de:yo}); burbuja(conectado()?'🙌 ¡Esperando que '+nombre(otro)+' choque!':'⏳ Reconectando… se enviará solo en cuanto vuelva','#ffd500'); };
+  document.getElementById('bAyuda').onclick=()=>{ envia({tipo:'ayuda',n}); burbuja(enLinea()?'🆘 Aviso enviado a '+nombre(otro):'⏳ Sin internet ahora mismo…','#ff5a5a'); };
+  main.querySelectorAll('.reac button').forEach(b=>b.onclick=()=>{ envia({tipo:'animo',e:b.textContent}); emojiVuela(b.textContent,nombre(yo)); zumba(20); });
+  document.getElementById('bChoca').onclick=()=>{ envia({tipo:'choca'}); burbuja(enLinea()?'🙌 ¡Esperando que '+nombre(otro)+' choque!':'⏳ Sin internet ahora mismo…','#ffd500'); };
   document.getElementById('prog').style.width = (100*(n+1)/PASOS.length)+'%';
   document.getElementById('atras').style.visibility = n? 'visible':'hidden';
   document.getElementById('sig').textContent = n===PASOS.length-1 ? '🎉 ¡Fin!' : 'Siguiente ▶';
-  localStorage.setItem('guia-fuente-paso', n);
+  graba('paso',n);
   if(suave) scrollTo(0,y); else scrollTo({top:0,behavior:'smooth'});
   if(!suave && avisa===false) { zumba(40); }
   if(n===PASOS.length-1 && !suave) confeti();
@@ -431,10 +425,10 @@ function pintaTele(){
   if(!tvHecho){ montaTele(); tvHecho=true; }
   const p=PASOS[n], t=TAREAS[n]||['',''], tot=PASOS.length;
   const q=id=>document.getElementById(id);
-  q('tvNombres').innerHTML=`👦 Marc <span>el ingeniero</span> &nbsp;+&nbsp; 👩 ${perfil.llamar||'Mamá'} <span>${perfil.artista?'«'+perfil.artista+'»':'la jefa de seguridad'}</span>`;
+  q('tvNombres').innerHTML=`👦 ${nombre('marc')} <span>${pf('marc').artista?'«'+pf('marc').artista+'»':'el ingeniero'}</span> &nbsp;+&nbsp; 👩 ${nombre('mama')} <span>${pf('mama').artista?'«'+pf('mama').artista+'»':'la jefa de seguridad'}</span>`;
   q('tvNum').textContent=`PASO ${n+1} / ${tot}`;
   q('tvTit').textContent=`${p.emoji} ${p.t}`;
-  q('tvMarc').textContent=t[0]; q('tvMama').textContent=t[1]; q('tvMamaN').textContent='👩 '+(perfil.llamar||'MAMÁ').toUpperCase();
+  q('tvMarc').textContent=t[0]; q('tvMama').textContent=t[1]; q('tvMamaN').textContent='👩 '+nombre('mama').toUpperCase(); q('tvMarcN').textContent='👦 '+nombre('marc').toUpperCase();
   q('tvGuia').textContent='💡 '+(MINI[n]||'');
   const im=q('tvImg'); if(p.img){ im.src=p.img; im.style.display='block'; } else im.style.display='none';
   q('tvBarraI').style.width=(100*(n+1)/tot)+'%';
@@ -442,15 +436,15 @@ function pintaTele(){
   const hc=Object.keys(hechos).filter(k=>hechos[k]&&!k.startsWith('logro')).length;
   const lg=Object.keys(LOGROS).filter(k=>hechos['logro'+k]).map(k=>LOGROS[k]);
   q('tvStats').innerHTML=`✅ <b>${hc}</b> tareas hechas &nbsp; · &nbsp; 🏆 ${lg.length?lg.join(' · '):'¡a por el primer logro!'}`;
-  q('tvCancion').innerHTML=perfil.cancion?`🎵 Nuestra canción: <b>${perfil.cancion}</b>`:'🎵 ¿Qué canción os gusta? ¡Ponedla en la ficha!';
-  q('tvFrase').textContent=perfil.frase?'🎙️ «'+perfil.frase+'»':'';
+  const can=['marc','mama'].filter(r=>pf(r).cancion).map(r=>`${r==='marc'?'👦':'👩'} <b>${pf(r).cancion}</b>`); q('tvCancion').innerHTML=can.length?'🎵 '+can.join(' · '):'🎵 ¿Qué canciones os gustan? ¡Ponedlas en la ficha!';
+  q('tvFrase').innerHTML=['marc','mama'].filter(r=>pf(r).frase).map(r=>`🎙️ ${nombre(r)}: «${pf(r).frase}»`).join('<br>'); pintaEstado();
 }
 function montaTele(){
   main.innerHTML=`<div class="tv ${lado}">
    <div class="tvIzq">
-     <div class="tvArriba"><div class="tvLogo">💧 Equipo Lumimarc</div><div id="tvNombres" class="tvNombres"></div></div>
+     <div class="tvArriba"><div class="tvLogo">💧 Equipo Lumimarc <span id="tvEstado" class="tvEstado"></span></div><div id="tvNombres" class="tvNombres"></div></div>
      <div class="tvPaso"><span id="tvNum"></span><h1 id="tvTit"></h1></div>
-     <div class="tvDos"><div><small>👦 MARC</small><span id="tvMarc"></span></div><div><small id="tvMamaN"></small><span id="tvMama"></span></div></div>
+     <div class="tvDos"><div><small id="tvMarcN"></small><span id="tvMarc"></span></div><div><small id="tvMamaN"></small><span id="tvMama"></span></div></div>
      <div class="tvGuiaFila"><img id="tvImg" alt=""><div id="tvGuia" class="tvGuia"></div></div>
      <div class="tvBarra"><i id="tvBarraI"></i></div>
      <div class="tvPasos" id="tvPasos"></div>
@@ -464,7 +458,7 @@ function montaTele(){
    </div>
    <div id="tvFlecha" class="tvFlecha ${lado}"><div class="fl">${lado==='derecha'?'➜':'⬅'}</div><div>Mirad el<br><b>holograma</b> ✨</div></div>
    <div class="tvLado"><button id="tvL">⬅</button><span>holograma</span><button id="tvR">➜</button></div>
-  </div><div id="tvIntro" class="tvIntro"><div>💧</div><h1>Lumi Marc Shows</h1><h2>presenta</h2><h1 class="g">La Fuente Mágica</h1><h3>Marc + ${perfil.llamar||'Mamá'}</h3></div>`;
+  </div><div id="tvIntro" class="tvIntro"><div>💧</div><h1>Lumi Marc Shows</h1><h2>presenta</h2><h1 class="g">La Fuente Mágica</h1><h3>${nombre('marc')} + ${nombre('mama')}</h3></div>`;
   setTimeout(()=>{ const i=document.getElementById('tvIntro'); if(i){ i.classList.add('fuera'); setTimeout(()=>i.remove(),1200);} }, 6500);
   let k=0; const fr=()=>{ const e=document.getElementById('tvAnimos'); if(!e) return; e.classList.remove('entra'); void e.offsetWidth; e.textContent=ANIMOS[k++%ANIMOS.length]; e.classList.add('entra'); };
   fr(); setInterval(fr, 9000);
@@ -491,20 +485,20 @@ async function camaraTele(){
       ant=d.slice(); const mov=dif/(64*48*2*255); if(mov>0.02) subeEnergia(Math.min(6,mov*60)); }, 300);
   }catch(e){ document.getElementById('tvCamB').textContent='📷 Sin permiso de cámara'; }
 }
-function emojiVuela(e){
-  const d=document.createElement('div'); d.className='vuela'; d.textContent=e; d.style.left=(10+Math.random()*80)+'vw';
+function emojiVuela(e,quien){
+  const d=document.createElement('div'); d.className='vuela'; d.innerHTML=e+(quien?`<small>${quien}</small>`:''); d.style.left=(10+Math.random()*80)+'vw';
   document.body.appendChild(d); setTimeout(()=>d.remove(),3500);
 }
 function compruebaLogro(){
   const items=main.querySelectorAll('.lista li, .mat'); if(!items.length) return;
   if([...items].every(i=>i.classList.contains('hecho')) && !hechos['logro'+n]){
-    hechos['logro'+n]=true; guardaH(); envia({tipo:'hecho',k:'logro'+n,v:true}); envia({tipo:'logro',n});
+    pubHecho('logro'+n,true); envia({tipo:'logro',n});
     celebra(n);
   }
 }
 function celebra(k){ if(yo==='tele') subeEnergia(30); confeti(); zumba([100,50,100]); burbuja((LOGROS[k]||'⭐ ¡Paso completado!')+' — ¡en equipo!','#2ecc71'); }
 const _recibe = recibe; recibe = m => { if(m.tipo==='logro'){ celebra(m.n); return; } _recibe(m); };
-function mueve(d){ const nn=n+d; if(nn<0) return; if(nn>=PASOS.length){ confeti(); return; } n=nn; pinta(); envia({tipo:'paso',n}); }
+function mueve(d){ const nn=n+d; if(nn<0) return; if(nn>=PASOS.length){ confeti(); return; } n=nn; pinta(); pubPaso(); }
 document.getElementById('sig').onclick = ()=>mueve(1);
 document.getElementById('atras').onclick = ()=>mueve(-1);
 document.getElementById('bVoz').onclick = ()=>{
