@@ -263,31 +263,65 @@ const main = document.getElementById('main');
 const nombre = r => r==='marc' ? 'Marc' : (perfil.llamar||'Mamá');
 
 // ================= sala: Marc es el centro; Mamá y la Tele se conectan a él (PeerJS, de aparato a aparato) =================
-let peer=null, cons=[], sala=localStorage.getItem('guia-fuente-sala')||'';
+// v2: latido cada 2 s, cola de mensajes, reconexión sola y pantalla siempre encendida
+let peer=null, cons=[], sala=localStorage.getItem('guia-fuente-sala')||'', cola=[];
 const PREF='lumimarc-fuente-';
-function envia(o, menos){ cons.forEach(c=>{ if(c.open && c!==menos) c.send(o); }); }
-const conectado=()=>cons.some(c=>c.open);
-function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
-function engancha(c){
-  cons.push(c);
-  c.on('open',()=>{ estado('🟢 Equipo conectado',true);
-    c.send({tipo:'hola',rol:yo,perfil:(yo==='mama'||yo==='marc')?perfil:null,n:yo==='marc'?n:undefined,hechos:yo==='marc'?hechos:undefined}); });
-  c.on('data',m=>{ if(yo==='marc' && m.tipo!=='hola') envia(m,c); recibe(m); });
-  c.on('close',()=>{ cons=cons.filter(x=>x!==c); if(yo!=='marc'){ estado('🟡 Se ha cortado. Reconectando…'); setTimeout(conecta,2000);} else estado(conectado()?'🟢 Equipo conectado':'⏳ Esperando… código '+sala,conectado()); });
+const vivo=c=>c.open && Date.now()-(c.ultimo||0)<7000;
+const conectado=()=>cons.some(vivo);
+function envia(o, menos){
+  const ok=cons.filter(c=>vivo(c) && c!==menos);
+  ok.forEach(c=>{ try{ c.send(o); }catch(_){} });
+  if(!ok.length && !menos && o.tipo!=='ping' && o.tipo!=='hola') cola.push(o);   // se envía cuando vuelva la conexión
 }
+function vaciaCola(){ const q=cola; cola=[]; q.forEach(o=>envia(o)); }
+function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
+function pintaEstado(){
+  if(!sala) return;
+  if(yo==='marc'){
+    const m=cons.some(c=>vivo(c)&&c.rol==='mama'), t=cons.some(c=>vivo(c)&&c.rol==='tele');
+    estado(`código ${sala} · 👩 ${m?'🟢':'⚪'} · 📺 ${t?'🟢':'⚪'}`, m||t);
+  } else estado(conectado()?'🟢 Conectado con Marc':'🟡 Buscando a Marc… (código '+sala+')', conectado());
+}
+function engancha(c){
+  c.ultimo=Date.now(); cons.push(c);
+  c.on('open',()=>{ c.ultimo=Date.now();
+    c.send({tipo:'hola',rol:yo,perfil:(yo==='mama'||yo==='marc')?perfil:null,n:yo==='marc'?n:undefined,hechos:yo==='marc'?hechos:undefined});
+    setTimeout(vaciaCola,300); pintaEstado(); });
+  c.on('data',m=>{ c.ultimo=Date.now(); if(m.tipo==='ping') return; if(m.tipo==='hola') c.rol=m.rol;
+    if(yo==='marc' && m.tipo!=='hola') envia(m,c); recibe(m); pintaEstado(); });
+  c.on('close',()=>{ cons=cons.filter(x=>x!==c); pintaEstado(); });
+  c.on('error',()=>{ cons=cons.filter(x=>x!==c); pintaEstado(); });
+}
+let reintento=null;
 function conecta(){
   if(!sala || !window.Peer) return;
+  clearTimeout(reintento);
   try{ if(peer) peer.destroy(); }catch(_){} cons=[];
   if(yo==='marc'){
-    peer=new Peer(PREF+sala); estado('⏳ Esperando… código '+sala);
+    peer=new Peer(PREF+sala); estado('⏳ Abriendo la sala '+sala+'…');
+    peer.on('open',pintaEstado);
     peer.on('connection',engancha);
-    peer.on('error',e=>{ estado('🟡 Reconectando…'); setTimeout(conecta,3000); });
+    peer.on('disconnected',()=>{ try{ peer.reconnect(); }catch(_){ } });
+    peer.on('error',e=>{ if(e.type==='peer-unavailable') return; estado('🟡 Abriendo la sala… (espera)'); reintento=setTimeout(conecta,3000); });
   }else{
-    peer=new Peer(); estado('⏳ Buscando el móvil de Marc…');
+    peer=new Peer(); estado('⏳ Buscando a Marc…');
     peer.on('open',()=>engancha(peer.connect(PREF+sala,{reliable:true})));
-    peer.on('error',e=>{ estado('🟡 No encuentro a Marc: ¿el código es '+sala+'?'); setTimeout(conecta,3000); });
+    peer.on('error',e=>{ estado('🟡 Marc no aparece: ¿tiene la web abierta? código '+sala); reintento=setTimeout(conecta,3000); });
   }
 }
+// latido: si en 8 s no llega nada, reconecta
+setInterval(()=>{
+  if(!yo || !sala || !peer) return;
+  cons.forEach(c=>{ if(c.open) try{ c.send({tipo:'ping'}); }catch(_){} });
+  cons=cons.filter(c=>Date.now()-(c.ultimo||0)<15000);
+  if(yo!=='marc' && !conectado() && !cons.some(c=>!c.open && Date.now()-c.ultimo<6000)) conecta();
+  pintaEstado();
+},2000);
+// al volver a la web (después de bloquear el móvil o ir a otra app) reconecta enseguida
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible' && yo && sala){ pideLuz(); if(!conectado()) conecta(); } });
+// pantalla siempre encendida mientras la guía está abierta
+let luz=null; async function pideLuz(){ try{ if('wakeLock' in navigator){ luz=await navigator.wakeLock.request('screen'); } }catch(_){} }
+document.addEventListener('click',()=>{ if(!luz) pideLuz(); },{once:true});
 let recibe = function(m){
   if(m.tipo==='hola'){
     if(m.perfil && (m.rol==='mama' || (m.rol==='marc' && m.perfil.llamar))){ perfil=m.perfil; localStorage.setItem('guia-fuente-perfil',JSON.stringify(perfil)); }
@@ -378,9 +412,9 @@ function pinta(avisa=true, suave=false){
     el.onclick=()=>{ el.classList.toggle('hecho'); hechos[k]=el.classList.contains('hecho'); guardaH(); envia({tipo:'hecho',k,v:hechos[k]}); zumba(25); compruebaLogro(); }; };
   main.querySelectorAll('.mat').forEach((li,i)=>marca(li,n+'-m'+i));
   main.querySelectorAll('.lista li').forEach((li,i)=>marca(li,n+'-'+i));
-  document.getElementById('bAyuda').onclick=()=>{ envia({tipo:'ayuda',de:yo,n}); burbuja(conectado()?'🆘 Aviso enviado a '+nombre(otro):'📵 El otro móvil no está conectado','#ff5a5a'); };
+  document.getElementById('bAyuda').onclick=()=>{ envia({tipo:'ayuda',de:yo,n}); burbuja(conectado()?'🆘 Aviso enviado a '+nombre(otro):'⏳ Reconectando… se enviará solo en cuanto vuelva','#ff5a5a'); };
   main.querySelectorAll('.reac button').forEach(b=>b.onclick=()=>{ envia({tipo:'animo',e:b.textContent}); emojiVuela(b.textContent); zumba(20); });
-  document.getElementById('bChoca').onclick=()=>{ envia({tipo:'choca',de:yo}); burbuja(conectado()?'🙌 ¡Esperando que '+nombre(otro)+' choque!':'📵 El otro móvil no está conectado','#ffd500'); };
+  document.getElementById('bChoca').onclick=()=>{ envia({tipo:'choca',de:yo}); burbuja(conectado()?'🙌 ¡Esperando que '+nombre(otro)+' choque!':'⏳ Reconectando… se enviará solo en cuanto vuelva','#ffd500'); };
   document.getElementById('prog').style.width = (100*(n+1)/PASOS.length)+'%';
   document.getElementById('atras').style.visibility = n? 'visible':'hidden';
   document.getElementById('sig').textContent = n===PASOS.length-1 ? '🎉 ¡Fin!' : 'Siguiente ▶';
