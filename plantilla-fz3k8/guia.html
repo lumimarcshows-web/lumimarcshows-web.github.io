@@ -42,6 +42,13 @@ img{width:100%;border-radius:16px;margin:10px 0;display:block;background:#000}
 .fin{text-align:center;font-size:70px;margin:10px 0}
 .confeti{position:fixed;top:-20px;width:10px;height:14px;z-index:9;animation:cae linear forwards}
 @keyframes cae{to{transform:translateY(110vh) rotate(720deg)}}
+.mats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:12px 0}
+.mat{position:relative;background:#ffffff12;border-radius:16px;padding:8px 8px 10px;text-align:center;cursor:pointer;transition:transform .15s}
+.mat img{height:110px;object-fit:cover;margin:0 0 6px;border-radius:12px}
+.mat b{display:block;font-size:15px}.mat span{display:block;font-size:12.5px;opacity:.75;line-height:1.25}
+.mat em{position:absolute;top:12px;right:12px;background:#000b;border-radius:9px;padding:2px 7px;font-style:normal;font-weight:800;font-size:13px}
+.mat.hecho{outline:3px solid var(--ok)}.mat.hecho::after{content:"✓";position:absolute;top:12px;left:12px;background:var(--ok);color:#000;font-weight:900;border-radius:8px;width:26px;height:26px;line-height:26px}
+.mat:active{transform:scale(.96)}
 </style>
 </head>
 <body>
@@ -59,16 +66,11 @@ const PASOS = [
 <div class="quien"><div><b>👦 Marc</b>el ingeniero: cables, Arduino y ordenador</div><div><b>👩 Mamá</b>la jefa de seguridad: enchufes de 230 V y el agua</div></div>
 <div class="ojo">⚠️ <b>Regla de oro:</b> mientras montamos, <b>NADA enchufado</b>. Ni el cargador ni el USB.</div>`},
 
-{t:'El material', emoji:'🧰', img:'img/material.jpg', html:`
-<ul class="lista">
-<li>Arduino Mega + cable USB (el de punta cuadrada)</li>
-<li>2 placas MOSFET rojas (IRF520) + 3 de recambio</li>
-<li>2 bombas pequeñas + 2 nebulizadores</li>
-<li>Cargador de 5 V (el de las bombas) y el de los nebulizadores</li>
-<li>Cables dupont, cinta aislante, tijeras y un tubito</li>
-<li>Ordenador + PartyBox + cable AUX</li>
-<li>Una palangana, una toalla y agua</li>
-</ul>`},
+{t:'Lo que necesitamos', emoji:'🧰', html:`
+<p>Antes de empezar, <b>juntad todo esto encima de la mesa</b>. Tocad cada cosa cuando la tengáis ✓.</p>
+<div class="mats"><div class="mat"><img src="img/m_mega.jpg" alt=""><b>Arduino Mega</b><span>+ cable USB de punta cuadrada</span><em>×1</em></div><div class="mat"><img src="img/m_usb.jpg" alt=""><b>Cable USB</b><span>del Arduino al ordenador</span><em>×1</em></div><div class="mat"><img src="img/m_mosfet.jpg" alt=""><b>Placa MOSFET roja</b><span>IRF520 (2 + 3 de recambio)</span><em>×5</em></div><div class="mat"><img src="img/m_bomba.jpg" alt=""><b>Bomba pequeña</b><span>con cable rojo y negro</span><em>×2</em></div><div class="mat"><img src="img/m_nebuliz.jpg" alt=""><b>Nebulizador</b><span>hace la niebla</span><em>×2</em></div><div class="mat"><img src="img/m_cargador5v.jpg" alt=""><b>Cargador de 5 V</b><span>para las bombas (mira la etiqueta)</span><em>×1</em></div><div class="mat"><img src="img/m_cargadores.jpg" alt=""><b>Transformadores</b><span>el de los nebulizadores</span><em>×1</em></div><div class="mat"><img src="img/m_dupont.jpg" alt=""><b>Cables dupont</b><span>de colores</span><em>×10</em></div><div class="mat"><img src="img/m_leds.jpg" alt=""><b>LED blancos</b><span>con sus palitos (opcional)</span><em>×2</em></div><div class="mat"><img src="img/m_resist.jpg" alt=""><b>Resistencias 220 Ω</b><span>para los LED (opcional)</span><em>×2</em></div><div class="mat"><img src="img/m_palangana.jpg" alt=""><b>Palangana</b><span>+ toalla + agua</span><em>×1</em></div><div class="mat"><img src="img/m_partybox.jpg" alt=""><b>PartyBox</b><span>+ cable AUX para la música</span><em>×1</em></div></div>
+<ul class="lista"><li>También: <b>cinta aislante</b>, <b>tijeras</b>, un <b>tubito</b> y el <b>ordenador</b> con su cargador</li></ul>
+<div class="truco">💡 Cuando lo tengáis todo marcado, ¡a por el paso 3!</div>`},
 
 {t:'El sitio', emoji:'📍', html:`
 <div class="quien"><div><b>👩 Mamá</b>Elige una mesa firme cerca de un enchufe. Pon la toalla y la palangana encima.</div><div><b>👦 Marc</b>Pon el ordenador, el Arduino y los MOSFET a <b>1 metro</b> del agua, detrás.</div></div>
@@ -180,6 +182,10 @@ function pinta(){
   const p = PASOS[n];
   main.innerHTML = `<div class="paso"><span class="num">PASO ${n+1} DE ${PASOS.length}</span>
     <h2>${p.emoji} ${p.t}</h2>${p.img?`<img src="${p.img}" alt="">`:''}${p.html}</div>`;
+  main.querySelectorAll('.mat').forEach((li,i)=>{
+    const k=n+'-m'+i; if(hechos[k]) li.classList.add('hecho');
+    li.onclick=()=>{ li.classList.toggle('hecho'); hechos[k]=li.classList.contains('hecho'); localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); if(navigator.vibrate) navigator.vibrate(25); };
+  });
   main.querySelectorAll('.lista li').forEach((li,i)=>{
     const k=n+'-'+i; if(hechos[k]) li.classList.add('hecho');
     li.onclick=()=>{ li.classList.toggle('hecho'); hechos[k]=li.classList.contains('hecho'); localStorage.setItem('guia-fuente-hechos',JSON.stringify(hechos)); if(navigator.vibrate) navigator.vibrate(25); };
