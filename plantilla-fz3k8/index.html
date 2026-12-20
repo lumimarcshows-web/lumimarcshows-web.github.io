@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex, nofollow, noai, noimageai">
+<title>Plantilla en directo · Lumimarc</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+#cv{position:fixed;inset:0;width:100%;height:100%}
+#capa{position:fixed;left:0;top:0;transform-origin:0 0;pointer-events:none}
+#capa svg,#capa img{width:100%;height:100%;display:block}
+.asa{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:rgba(255,213,0,.35);border:3px solid #ffd500;z-index:5}
+.asa::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#ffd500}
+#arriba{position:fixed;top:0;left:0;right:0;display:flex;gap:6px;flex-wrap:wrap;padding:calc(env(safe-area-inset-top) + 6px) 6px 6px;background:linear-gradient(#000c,#0000);z-index:10}
+#abajo{position:fixed;bottom:0;left:0;right:0;padding:8px 8px calc(env(safe-area-inset-bottom) + 8px);background:linear-gradient(#0000,#000d 30%);z-index:10}
+button,label.b{font:inherit;font-weight:700;font-size:14px;border:0;border-radius:12px;padding:9px 11px;background:#ffffff22;color:#fff;backdrop-filter:blur(6px)}
+button.on{background:#ffd500;color:#000}
+#paso{font-size:20px;font-weight:800;text-align:center;margin:4px 0 8px;text-shadow:0 2px 6px #000}
+#fila{display:flex;gap:8px;justify-content:center;align-items:center}
+#fila button{font-size:18px;padding:12px 18px}
+#ok{background:#2ecc71;color:#000}
+#aviso{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);background:#000c;padding:14px 18px;border-radius:14px;font-size:18px;font-weight:700;text-align:center;display:none;z-index:20;max-width:86%}
+#inicio{position:fixed;inset:0;background:#0b1530;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:30;text-align:center;padding:24px}
+#inicio h1{margin:0;font-size:28px}
+#inicio p{margin:0;opacity:.85;font-size:17px;max-width:420px}
+#inicio button{font-size:22px;padding:16px 28px;background:#ffd500;color:#000}
+input[type=range]{width:90px;vertical-align:middle}
+@keyframes lat{0%,100%{opacity:1}50%{opacity:.35}}
+.activo{animation:lat .9s infinite}
+</style>
+</head>
+<body>
+<div id="inicio">
+  <h1>💧 Plantilla en directo</h1>
+  <p>Apunta la cámara a la palangana desde arriba. La plantilla se pone encima y te dice dónde va cada cosa.</p>
+  <button id="empezar">📷 Empezar</button>
+  <p style="font-size:13px;opacity:.6">La cámara solo se usa en tu móvil: no se envía a ningún sitio.</p>
+</div>
+
+<canvas id="cv"></canvas>
+<div id="capa"></div>
+<div class="asa" id="a0"></div><div class="asa" id="a1"></div><div class="asa" id="a2"></div><div class="asa" id="a3"></div>
+
+<div id="arriba">
+  <button id="bDet">🎯 Detectar palangana</button>
+  <button id="bAsas" class="on">✋ Mover esquinas</button>
+  <button id="bLuz">🔦 Luz</button>
+  <button id="bVoz" class="on">🔊 Voz</button>
+  <label class="b">🖼️ Mi plantilla<input id="fich" type="file" accept=".svg,image/*" hidden></label>
+  <button id="bFuente">💧 Fuente mamá</button>
+  <label class="b">👻 <input id="opa" type="range" min="20" max="100" value="80"></label>
+</div>
+
+<div id="abajo">
+  <div id="paso">Pulsa 🎯 y toca la palangana</div>
+  <div id="fila"><button id="bAtras">◀</button><button id="ok">✓ Hecho</button><button id="bRep">🔁</button></div>
+</div>
+<div id="aviso"></div>
+
+<script>
+// ---------- plantilla de la fuente de la mamá (vista desde arriba) ----------
+const FUENTE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300">
+<style>.it{opacity:.55}.it.sel{opacity:1}.t{font:bold 15px system-ui;fill:#fff;paint-order:stroke;stroke:#000;stroke-width:4px}</style>
+<rect x="6" y="6" width="388" height="288" rx="26" fill="rgba(0,150,255,.10)" stroke="#00d0ff" stroke-width="6" stroke-dasharray="14 8"/>
+<g class="it" id="p1"><circle cx="95" cy="215" r="30" fill="rgba(0,120,255,.45)" stroke="#4fc3ff" stroke-width="5"/><path d="M95 205v-25m-9 9 9-9 9 9" stroke="#fff" stroke-width="4" fill="none"/><text class="t" x="95" y="262" text-anchor="middle">BOMBA 1</text></g>
+<g class="it" id="p2"><circle cx="305" cy="85" r="30" fill="rgba(0,120,255,.45)" stroke="#4fc3ff" stroke-width="5"/><path d="M305 75v-25m-9 9 9-9 9 9" stroke="#fff" stroke-width="4" fill="none"/><text class="t" x="305" y="132" text-anchor="middle">BOMBA 2</text></g>
+<g class="it" id="p3"><circle cx="85" cy="80" r="28" fill="rgba(220,220,220,.35)" stroke="#fff" stroke-width="5"/><text class="t" x="85" y="125" text-anchor="middle">NEBULIZ. 1</text></g>
+<g class="it" id="p4"><circle cx="315" cy="220" r="28" fill="rgba(220,220,220,.35)" stroke="#fff" stroke-width="5"/><text class="t" x="315" y="265" text-anchor="middle">NEBULIZ. 2</text></g>
+<g class="it" id="p5"><path d="M95 215 C120 120 180 30 200 8 M305 85 C280 60 230 30 200 8 M85 80 C120 40 170 18 200 8 M315 220 C300 140 240 50 200 8" stroke="#ffd500" stroke-width="5" fill="none" stroke-dasharray="10 7"/><text class="t" x="200" y="40" text-anchor="middle">CABLES → BORDE DE ATRÁS</text></g>
+<g class="it" id="p6"><rect x="150" y="-0" width="100" height="0" fill="none"/><text class="t" x="200" y="160" text-anchor="middle" font-size="18">MOSFET y Arduino:</text><text class="t" x="200" y="182" text-anchor="middle">FUERA, detrás, más altos que el agua</text></g>
+</svg>`;
+const PASOS_FUENTE = [
+ {id:'p1', t:'Bomba 1: abajo a la izquierda, con la salida hacia arriba'},
+ {id:'p2', t:'Bomba 2: arriba a la derecha, con la salida hacia arriba'},
+ {id:'p3', t:'Nebulizador 1: arriba a la izquierda, en el fondo'},
+ {id:'p4', t:'Nebulizador 2: abajo a la derecha, en el fondo'},
+ {id:'p5', t:'Saca todos los cables por el borde de atrás'},
+ {id:'p6', t:'Los MOSFET y el Arduino, fuera, detrás, y más altos que el agua'},
+];
+let pasos = PASOS_FUENTE, n = 0, propia = false;
+
+// ---------- cámara ----------
+const cv = document.getElementById('cv'), cx = cv.getContext('2d');
+const capa = document.getElementById('capa');
+let video = document.createElement('video'); video.playsInline = true; video.muted = true;
+let pista = null, luz = false, vista = {x:0,y:0,s:1};
+async function camara(){
+  const st = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject = st; pista = st.getVideoTracks()[0]; await video.play();
+}
+function tam(){ const d = devicePixelRatio||1; cv.width = innerWidth*d; cv.height = innerHeight*d; }
+addEventListener('resize', ()=>{ tam(); poner(); });
+function dibuja(){
+  if (video.videoWidth){
+    const W = cv.width, H = cv.height, vw = video.videoWidth, vh = video.videoHeight;
+    const s = Math.max(W/vw, H/vh); vista = {s, x:(W-vw*s)/2, y:(H-vh*s)/2};
+    cx.drawImage(video, vista.x, vista.y, vw*s, vh*s);
+  }
+  requestAnimationFrame(dibuja);
+}
+
+// ---------- plantilla encima (perspectiva con 4 esquinas) ----------
+let P = [[.2,.3],[.8,.3],[.8,.7],[.2,.7]].map(([x,y])=>[x*innerWidth,y*innerHeight]);
+let TW = 400, TH = 300;
+function homografia(src, dst){
+  const A=[], b=[];
+  for(let i=0;i<4;i++){const [x,y]=src[i],[u,v]=dst[i];
+    A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+    A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);}
+  for(let c=0;c<8;c++){let m=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[m][c]))m=r;
+    [A[c],A[m]]=[A[m],A[c]];[b[c],b[m]]=[b[m],b[c]];
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c];}}
+  return b.map((v,i)=>v/A[i][i]);
+}
+function poner(){
+  const h = homografia([[0,0],[TW,0],[TW,TH],[0,TH]], P);
+  capa.style.width = TW+'px'; capa.style.height = TH+'px';
+  capa.style.transform = `matrix3d(${h[0]},${h[3]},0,${h[6]},${h[1]},${h[4]},0,${h[7]},0,0,1,0,${h[2]},${h[5]},0,1)`;
+  for(let i=0;i<4;i++){const a=document.getElementById('a'+i);a.style.left=P[i][0]+'px';a.style.top=P[i][1]+'px';}
+}
+function cargaPlantilla(html, w, h){ capa.innerHTML = html; TW = w; TH = h; poner(); marca(); }
+
+// esquinas que se arrastran
+let arr = -1;
+for(let i=0;i<4;i++){
+  const a=document.getElementById('a'+i);
+  a.addEventListener('pointerdown', e=>{ arr=i; a.setPointerCapture(e.pointerId); e.stopPropagation(); });
+  a.addEventListener('pointermove', e=>{ if(arr===i){ P[i]=[e.clientX,e.clientY]; poner(); }});
+  a.addEventListener('pointerup', ()=>{ arr=-1; guarda(); });
+}
+const bAsas = document.getElementById('bAsas');
+bAsas.onclick = ()=>{ bAsas.classList.toggle('on'); const v = bAsas.classList.contains('on')?'':'none'; for(let i=0;i<4;i++) document.getElementById('a'+i).style.display=v; };
+
+// ---------- detectar la palangana: tocas y busca la mancha del mismo color ----------
+let detectando = false;
+document.getElementById('bDet').onclick = ()=>{ detectando = true; aviso('👆 Toca la palangana (el plástico, no el agua del centro)'); };
+cv.addEventListener('pointerdown', e=>{
+  if(!detectando) return; detectando = false; ocultaAviso();
+  const R = 4, W = Math.round(innerWidth/R), H = Math.round(innerHeight/R);
+  const c2 = document.createElement('canvas'); c2.width=W; c2.height=H;
+  const g = c2.getContext('2d', {willReadFrequently:true}); g.drawImage(cv,0,0,W,H);
+  const d = g.getImageData(0,0,W,H).data;
+  const sx = Math.round(e.clientX/R), sy = Math.round(e.clientY/R);
+  // color medio alrededor del toque
+  let r0=0,g0=0,b0=0,k=0;
+  for(let y=sy-2;y<=sy+2;y++)for(let x=sx-2;x<=sx+2;x++){if(x<0||y<0||x>=W||y>=H)continue;const j=(y*W+x)*4;r0+=d[j];g0+=d[j+1];b0+=d[j+2];k++;}
+  r0/=k;g0/=k;b0/=k;
+  const visto = new Uint8Array(W*H), cola=[sy*W+sx]; visto[sy*W+sx]=1;
+  let tl=[sx,sy],tr=[sx,sy],br=[sx,sy],bl=[sx,sy],cuenta=0;
+  const UM = 70*70;
+  while(cola.length){
+    const q=cola.pop(), x=q%W, y=(q/W)|0; cuenta++;
+    if(x+y<tl[0]+tl[1])tl=[x,y]; if(x+y>br[0]+br[1])br=[x,y];
+    if(x-y>tr[0]-tr[1])tr=[x,y]; if(x-y<bl[0]-bl[1])bl=[x,y];
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const X=x+dx,Y=y+dy; if(X<0||Y<0||X>=W||Y>=H)continue; const m=Y*W+X; if(visto[m])continue;
+      const j=m*4, dr=d[j]-r0, dg=d[j+1]-g0, db=d[j+2]-b0;
+      if(dr*dr+dg*dg+db*db<UM){visto[m]=1;cola.push(m);}
+    }
+  }
+  if(cuenta < W*H*0.03){ aviso('No la encuentro 😕 Prueba a tocar otra parte del borde, o mueve las esquinas amarillas a mano.', 3500); return; }
+  P = [tl,tr,br,bl].map(([x,y])=>[x*R,y*R]);
+  poner(); guarda(); habla('¡Palangana encontrada!'); aviso('✅ ¡Encontrada! Si no cuadra, arrastra las esquinas amarillas.', 2500);
+});
+
+// ---------- pasos ----------
+const pasoEl = document.getElementById('paso');
+function marca(){
+  capa.querySelectorAll('.it').forEach(g=>g.classList.remove('sel','activo'));
+  if(propia){ pasoEl.textContent = 'Tu plantilla está puesta. Mueve las esquinas para encajarla.'; return; }
+  if(n>=pasos.length){ pasoEl.textContent = '🎉 ¡Todo colocado! Ahora conectamos los cables.'; return; }
+  const p = pasos[n]; const g = capa.querySelector('#'+p.id); if(g) g.classList.add('sel','activo');
+  pasoEl.textContent = (n+1)+'/'+pasos.length+' · '+p.t;
+}
+function di(){ if(propia) return; habla(n<pasos.length? pasos[n].t : '¡Todo colocado! Muy bien, Marc.'); }
+document.getElementById('ok').onclick = ()=>{ if(n<pasos.length) n++; marca(); di(); guarda(); };
+document.getElementById('bAtras').onclick = ()=>{ if(n>0) n--; marca(); di(); guarda(); };
+document.getElementById('bRep').onclick = di;
+
+// ---------- voz ----------
+const bVoz = document.getElementById('bVoz');
+bVoz.onclick = ()=> bVoz.classList.toggle('on');
+function habla(t){
+  if(!bVoz.classList.contains('on') || !window.speechSynthesis) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang='es-ES'; u.rate=1;
+  const v = speechSynthesis.getVoices().find(v=>/^es(-|_)ES/i.test(v.lang)) || speechSynthesis.getVoices().find(v=>/^es/i.test(v.lang));
+  if(v) u.voice=v; speechSynthesis.speak(u);
+}
+
+// ---------- luz ----------
+document.getElementById('bLuz').onclick = async e=>{
+  try{ luz=!luz; await pista.applyConstraints({advanced:[{torch:luz}]}); e.target.classList.toggle('on',luz); }
+  catch(_){ luz=false; aviso('Este móvil no deja encender la luz desde la web 😕', 2500); }
+};
+
+// ---------- tu propia plantilla (SVG o imagen) ----------
+document.getElementById('fich').onchange = e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = ()=>{ propia = true; const w = im.naturalWidth||400, h = im.naturalHeight||300;
+    cargaPlantilla(`<img src="${url}" style="opacity:1">`, w, h); aviso('🖼️ Plantilla cargada. Encájala con las esquinas.', 2500); };
+  im.src = url;
+};
+document.getElementById('bFuente').onclick = ()=>{ propia=false; cargaPlantilla(FUENTE,400,300); di(); };
+
+// ---------- transparencia ----------
+const opa = document.getElementById('opa');
+opa.oninput = ()=>{ capa.style.opacity = opa.value/100; guarda(); };
+
+// ---------- avisos y guardar ----------
+let tAv;
+function aviso(t, ms){ const a=document.getElementById('aviso'); a.textContent=t; a.style.display='block'; clearTimeout(tAv); if(ms) tAv=setTimeout(ocultaAviso,ms); }
+function ocultaAviso(){ document.getElementById('aviso').style.display='none'; }
+function guarda(){ try{ localStorage.setItem('plantilla-directo', JSON.stringify({P:P.map(([x,y])=>[x/innerWidth,y/innerHeight]), n, o:opa.value})); }catch(_){} }
+try{ const g = JSON.parse(localStorage.getItem('plantilla-directo')); if(g){ P=g.P.map(([x,y])=>[x*innerWidth,y*innerHeight]); n=g.n||0; opa.value=g.o||80; capa.style.opacity=opa.value/100; } }catch(_){}
+
+// ---------- empezar ----------
+document.getElementById('empezar').onclick = async ()=>{
+  try{ await camara(); }catch(err){ alert('No puedo abrir la cámara: '+err.message); return; }
+  document.getElementById('inicio').remove();
+  tam(); dibuja(); cargaPlantilla(FUENTE,400,300); capa.style.opacity = opa.value/100;
+  try{ await navigator.wakeLock.request('screen'); }catch(_){}
+  habla('Hola Marc. Pulsa detectar palangana y tócala en la pantalla.');
+};
+</script>
+</body>
+</html>
