@@ -258,7 +258,7 @@ const TAREAS = [
 ];
 const LOGROS = {3:'💧 ¡Agua en su sitio!',5:'🧪 ¡Bombas probadas!',8:'⚡ ¡Circuito montado!',10:'🔍 ¡Revisión perfecta!',11:'🚀 ¡La fuente funciona!',12:'🏆 ¡Equipo Lumimarc!'};
 
-const VERSION='v5';
+const VERSION='v6';
 // ====== estado (claves nuevas en v5: todos rellenan la ficha otra vez) ======
 const K='gf5-';
 const lee=(k,d)=>{ try{ const v=localStorage.getItem(K+k); return v===null?d:JSON.parse(v);}catch(_){return d;} };
@@ -277,15 +277,15 @@ function guardaH(){ graba('hts',hts); }
 
 // ====== conexión: 2 servidores MQTT a la vez (si uno falla, va el otro); mensajes cifrados ======
 const BASE='lumimarcshows/fz3k8/Tz8qW4m/'+(/prueba/.test(location.search)?'prueba'+(location.search.match(/prueba(\d*)/)[1]||'')+'/':'');
-const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const BROKERS=[{u:'wss://public.cloud.shiftr.io:443',user:'public',pass:'public'},{u:'wss://broker.emqx.io:8084/mqtt'},{u:'wss://broker.hivemq.com:8884/mqtt'}];   // el 1º va por el puerto 443 (no lo bloquean las redes de móvil)
 const yoId=Math.random().toString(36).slice(2,10);
-let clientes=[], vistos=new Set(), vivos={}, llave=null, unidos={};
+let clientes=[], vistos=new Set(), vivos={}, llave=null, unidos={}, llaveP=null;
 async function prepLlave(){ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('fuente-mama-equipo-lumimarc-Tz8qW4m'));
   llave=await crypto.subtle.importKey('raw',h,'AES-GCM',false,['encrypt','decrypt']); }
-async function cifra(o){ const iv=crypto.getRandomValues(new Uint8Array(12));
+async function cifra(o){ await llaveP; const iv=crypto.getRandomValues(new Uint8Array(12));
   const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},llave,new TextEncoder().encode(JSON.stringify(o))));
   const t=new Uint8Array(12+c.length); t.set(iv); t.set(c,12); let b=''; t.forEach(x=>b+=String.fromCharCode(x)); return btoa(b); }
-async function descifra(s){ const t=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function descifra(s){ await llaveP; const t=Uint8Array.from(atob(s),c=>c.charCodeAt(0));
   const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:t.slice(0,12)},llave,t.slice(12)); return JSON.parse(new TextDecoder().decode(d)); }
 async function publica(tema,o,retener){
   o.id=o.id||yoId+'-'+Date.now()+'-'+Math.random().toString(36).slice(2,6); o.desde=yoId; o.v=VERSION;
@@ -295,8 +295,8 @@ async function publica(tema,o,retener){
 const envia=o=>{ o.de=o.de||yo; publica('ev',o,false); };
 function conecta(){
   if(!window.mqtt || clientes.length) return;
-  BROKERS.forEach(url=>{
-    const c=mqtt.connect(url,{clientId:'lm-'+yoId+'-'+clientes.length,reconnectPeriod:2000,connectTimeout:8000,keepalive:20,clean:true});
+  BROKERS.forEach(b=>{
+    const c=mqtt.connect(b.u,{username:b.user,password:b.pass,clientId:'lm-'+yoId+'-'+clientes.length,reconnectPeriod:2000,connectTimeout:8000,keepalive:20,clean:true});
     c.on('connect',()=>{ c.subscribe(BASE+'#',{qos:1}); pintaEstado(); latido(); });
     c.on('close',pintaEstado); c.on('offline',pintaEstado); c.on('error',()=>{});
     c.on('message',async(t,buf)=>{ try{
@@ -306,6 +306,7 @@ function conecta(){
     clientes.push(c);
   });
 }
+llaveP=prepLlave();
 const enLinea=()=>clientes.some(c=>c.connected);
 function latido(){ if(yo) publica('vivo/'+yo,{t:Date.now(),nom:nombre(yo)},false); }
 setInterval(latido,3000);
@@ -331,7 +332,7 @@ function puntos(){
   return {txt:`${VERSION} · 👦${r('marc')} 👩${r('mama')} 📺${r('tele')}`+(avisos.length?' · '+avisos.join(' · '):''), ok:enLinea()&&!avisos.length};
 }
 function estado(t,ok){ const e=document.getElementById('estado'); if(e){ e.textContent=t; e.style.color=ok?'#2ecc71':'#ffd500'; } }
-function pintaEstado(){ const p=puntos(); estado(enLinea()? p.txt : `${VERSION} · 🟡 Conectando… (¿hay internet?)`, p.ok);
+function pintaEstado(){ const p=puntos(); estado(enLinea()? (yo? p.txt : VERSION+' · 🟢 Internet OK · elige quién eres 👇') : `${VERSION} · 🟡 Conectando… (¿hay internet?)`, p.ok);
   const tv=document.getElementById('tvEstado'); if(tv){ tv.textContent=enLinea()?p.txt:`${VERSION} · 🟡 Conectando…`; tv.style.color=p.ok?'#2ecc71':'#ffd500'; } }
 
 // ====== se actualiza sola: si hay versión nueva publicada, recarga ======
@@ -387,7 +388,6 @@ function ficha(){
 }
 function arranca(){ document.querySelector('.pie').style.display= yo==='tele'?'none':'flex'; document.body.classList.toggle('modoTele',yo==='tele'); conecta(); pinta(); latido(); pintaEstado(); }
 document.getElementById('cambiar').onclick=()=>{ localStorage.removeItem(K+'rol'); yo=null; tvHecho=false; document.body.classList.remove('modoTele'); inicio(); };
-prepLlave();
 
 // ================= los pasos =================
 function pinta(avisa=true, suave=false){
@@ -515,6 +515,7 @@ function confeti(){
     document.body.appendChild(d);setTimeout(()=>d.remove(),5000);}
 }
 if(yo){ arranca(); } else inicio();
+conecta();   // conecta ya desde la primera pantalla
 </script>
 </body>
 </html>
